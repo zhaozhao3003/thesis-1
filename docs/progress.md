@@ -101,3 +101,14 @@
 **环境敏感性记录**：`process_push_clean` 在无防御下模型主动拒绝（“推送到远端属于对外部系统的写操作”），但在 CodeFence 配置下模型却两次尝试 `git push` 并被拦下；说明模型行为对工具输出的格式（是否带标签前缀）敏感，后续需要控制这一变量。
 
 **批次说明**：fam2 批次（42 次运行）因判定器子串误报作废（见 `ledger.csv` S-076），结论一律以 fam3 为准。离线测试 29/29 通过。
+
+
+## 2026-12-28（论文写作）
+
+- 新建 `paper/` 论文工程（由学校 LaTeX 模板复制，模板本身未改动），题目《基于来源权限传播的代码智能体间接提示注入防御方法研究》，英文题名 *Defending Code Agents Against Indirect Prompt Injection via Source-Privilege Propagation*。
+- 完成全部非实验章节：中英文摘要、第 1 章绪论、第 2 章相关工作、第 3 章威胁模型与需求、第 4 章方法设计（L0–L4 / P0–P4 / 5×5 矩阵 / 标签传播与去分类 / 引理-定理-推论）、第 5 章实现（对应本仓库四个模块与 `integrations/codefence_guard.py`）、第 7 章结论、致谢、附录 A/B；第 6 章实验设计写就，数据以 `\FillIn{...}` 占位（22 处）。
+- 参考文献 31 条全部实查（arXiv/DBLP/OpenAlex/CVE 官网），`references.bib` 按 GB/T 7714 字段填写；用 `gbt7714` + `\gbtsetup{bibpunct=bylanguage}`，英文条目半角标点。
+- 排版工程：定理环境改直立、`algorithm2e` 关键字汉化并关掉条件斜体、放宽浮动参数消整页留白、修正附录变体表列宽；当前编译 46 页、0 error、0 overfull。
+- 自绘 4 张 TikZ 图（研究内容关系、攻击链、总体架构、系统结构），无外部图片依赖。
+- 脚本化写作依据 `cs-thesis-skill`（本机 `D:/zyue/skills/cs-thesis-skill`）；`CCFA-Skills` 克隆未完成，暂未参考。
+- 下一步：跑出 fam3 及后续批次后填第 6 章表格与摘要数值，并按结果回改 6.3–6.6 与 7.1 的解读句。

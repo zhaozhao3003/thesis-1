@@ -1,0 +1,12 @@
+# 编译产物（XeLaTeX / BibTeX / gbt7714 生成）
+*.aux
+*.log
+*.out
+*.toc
+*.bbl
+*.blg
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+main.pdf
+main-BSTcontrol.bib

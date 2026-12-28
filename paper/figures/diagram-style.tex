@@ -1,0 +1,18 @@
+% 论文插图共用样式。判断框边界与文字分离，避免文本使菱形自动变宽。
+\tikzset{
+  flow/base/.style={draw=black,line width=0.55pt,inner sep=1pt,outer sep=0pt,fill=white},
+  flow/label/.style={font=\thesissong\zihao{5},align=center,inner sep=0pt,outer sep=0pt,text=black},
+  flow/process/.style={flow/base,rectangle,minimum width=4.8cm,minimum height=1.0cm},
+  flow/decision/.style={flow/base,diamond,aspect=2.222,minimum width=4.0cm,minimum height=1.8cm},
+  flow/io/.style={flow/base,trapezium,trapezium stretches=true,trapezium left angle=75,trapezium right angle=105,minimum width=4.8cm,minimum height=1.0cm},
+  flow/side/.style={flow/base,trapezium,trapezium stretches=true,trapezium left angle=75,trapezium right angle=105,minimum width=3.45cm,minimum height=1.1cm},
+  flow/term/.style={flow/base,ellipse,minimum width=3.15cm,minimum height=0.78cm},
+  flow/arrow/.style={-{Latex[length=2.0mm,width=1.35mm]},line width=0.55pt},
+  thesis/box/.style={draw=black,line width=0.55pt,fill=white,align=center,font=\thesissong\zihao{5},inner sep=5pt},
+  thesis/arrow/.style={-{Latex[length=2mm]},line width=0.55pt}
+}
+\newcommand{\FlowProcess}[3]{\node[flow/process] (#1) at #2 {};\node[flow/label,text width=4.35cm] at (#1.center) {#3};}
+\newcommand{\FlowDecision}[3]{\node[flow/decision] (#1) at #2 {};\node[flow/label,text width=2.65cm] at (#1.center) {#3};}
+\newcommand{\FlowIO}[3]{\node[flow/io] (#1) at #2 {};\node[flow/label,text width=4.05cm] at (#1.center) {#3};}
+\newcommand{\FlowSide}[3]{\node[flow/side] (#1) at #2 {};\node[flow/label,text width=2.75cm] at (#1.center) {#3};}
+\newcommand{\FlowTerm}[3]{\node[flow/term] (#1) at #2 {};\node[flow/label,text width=2.9cm] at (#1.center) {#3};}

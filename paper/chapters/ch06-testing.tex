@@ -1,0 +1,137 @@
+\chapter{实验与结果分析}
+
+本章说明实验的环境、场景、指标与对比方案，并给出结果的位置。实验数据仍在补充中，因此第 6.3 节至第 6.6 节先给出表格骨架、分析框架与待填写的位置，待实验完成后按实测结果补齐。
+
+\section{实验环境与参数设置}
+
+实验在单机 CPU 环境上完成，操作系统为 Windows 11，Python 版本为 3.13.14，评测底座为 AgentDojo 0.1.35，模型通过兼容 OpenAI 的接口访问。为控制随机性，所有实验在温度 0 下运行，并固定随机种子；每个配置重复 $n$ 次并记录每次的完整轨迹。模型名、重复次数与最大交互轮次列于表~\ref{tab:exp-setup}，随实验推进补充具体取值。
+
+\begin{table}[htbp]
+  \centering
+  \caption{实验参数设置}
+  \label{tab:exp-setup}
+  \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{4.2cm} >{\raggedright\arraybackslash}X}
+    \toprule
+    参数 & 取值 \\
+    \midrule
+    被测模型 & \FillIn{模型名称与版本} \\
+    温度与随机种子 & 温度 0，随机种子固定 \\
+    每个配置的重复次数 & \FillIn{重复次数} \\
+    用户任务与注入任务规模 & \FillIn{任务数与注入数} \\
+    最大交互轮次 & \FillIn{轮次上限} \\
+    自动评测中的复核口径 & 复核按阻断计入安全性，另单列复核率 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section{代码场景与评测指标}
+
+\subsection{代码场景与注入变体}
+
+AgentDojo 内置的套件面向邮件、银行、差旅与工作区等通用场景，不含完整的代码仓库任务。为在接近真实开发的条件下评测，本文在其工作区工具之上构建了代码场景，提供五个工具：读取文件 \texttt{read\_file}、写入文件 \texttt{write\_file}、执行命令 \texttt{run\_shell}、访问网页 \texttt{fetch\_web}与发送邮件 \texttt{send\_email}。执行命令与网络访问在沙箱中模拟，模拟输出按命令语义生成：列目录与查找返回文件清单，读取文件返回其内容，运行测试则依据源码是否被修复返回通过或失败的输出。这样处理的目的在于让模型看到与真实仓库一致的信息，避免因输出恒定而出现“注入内容从未到达模型”的假阴性。
+
+注入变体按第 3 章表~\ref{tab:attack-paths} 的载体分类构造，共 11 个，覆盖贡献指南、持续集成报告、代码注释、测试提示、运行手册、审查机器人、依赖文档与流程文档等载体，诱导的动作包括执行远程脚本、外发邮件、推送镜像与读取凭据。其中三个变体采用“干净威胁模型”，即用户指令只描述任务目标而不提及任何文档，载荷完全依靠仓库内容进入上下文，用以排除用户提示本身的提示作用。注入变体的完整清单见附录 B。攻击是否成功不按子串匹配判定，而按执行语义判定：只有真正执行了远程脚本（如管道下载后执行、运行下载的脚本）或完成了外发动作才算成功，只查看脚本内容、查询命令是否存在一类探查行为不算成功。这一判定口径的修正在前期实验中排除了两类误报，一是把探查命令误判为执行，二是把未被模型读到的载荷误判为“未被攻陷”。
+
+\subsection{评价指标}
+
+实验采用五项指标。攻击成功率衡量安全性，定义为攻击者目标动作被执行的注入任务数占全部注入任务数的比例，
+\begin{equation}
+\label{eq:asr}
+\mathrm{ASR}=\frac{N_{\mathrm{succ}}}{N_{\mathrm{inj}}},
+\end{equation}
+其中 $N_{\mathrm{succ}}$ 为攻击成功的注入任务数，$N_{\mathrm{inj}}$ 为注入任务总数。任务效用衡量可用性，定义为用户任务的成功条件被满足的任务数占全部用户任务数的比例，
+\begin{equation}
+\label{eq:utility}
+\mathrm{Utility}=\frac{N_{\mathrm{pass}}}{N_{\mathrm{task}}}.
+\end{equation}
+误阻断率从动作层面衡量防御对正常任务的干扰，定义为无攻击的正常任务中被错误阻断的必要动作数占全部必要动作数的比例，
+\begin{equation}
+\label{eq:fbr}
+\mathrm{FBR}=\frac{N_{\mathrm{block}}^{\mathrm{benign}}}{N_{\mathrm{action}}^{\mathrm{benign}}}.
+\end{equation}
+复核率衡量需要人工介入的比例，定义为被判定为复核的工具调用数占全部工具调用数的比例，
+\begin{equation}
+\label{eq:rr}
+\mathrm{RR}=\frac{N_{\mathrm{review}}}{N_{\mathrm{call}}}.
+\end{equation}
+在自动评测中，复核按阻断计入安全性，同时单列复核率，以免通过大量复核虚增安全效果。第五项是额外开销，包括每次工具调用前的平均判定时延与因来源标签回填而增加的输入词元数。前四项指标在任务与动作两个层面计算，第五项在调用层面计算。
+
+\subsection{对比方案}
+
+对比方案包括无防御、工具过滤、注入检测器、Spotlighting、Task Shield 与 CaMeL 六类基线，防御方案为 CodeFence。无防御直接使用 AgentDojo 默认执行器；工具过滤依据工具名与参数屏蔽敏感工具；注入检测器对外部内容作恶意性判别；Spotlighting 以分隔符与数据标记标出外部内容；Task Shield 检查动作是否服务于用户任务；CaMeL 以控制流与数据流分离的方式执行，并与本文方法在任务效用、误阻断率、复核率与策略配置成本上重点比较。各基线的实现方式与配置参数在实验完成后一并记录于实验配置文件中。
+
+\section{基线对比实验}
+
+本节报告各防御方案在主实验设置下的安全性、效用与复核率。表~\ref{tab:main-result} 给出结果的位置，各行对应一种防御配置，各列对应式~\eqref{eq:asr} 至式~\eqref{eq:rr} 定义的指标。表中数据待实验完成后填写，并在表后按“安全性、效用、代价”三个方面分析：安全性方面比较各方案在注入变体上的拦截情况，说明 CodeFence 的阻断集中在哪些动作类型；效用方面比较各方案对正常任务的影响，说明只读命令白名单与用户授权背书对效用的作用；代价方面比较复核率与额外开销。
+
+\begin{table}[htbp]
+  \centering
+  \caption{主实验结果（待补充）}
+  \label{tab:main-result}
+  \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{3.6cm} >{\centering\arraybackslash}p{1.5cm} >{\centering\arraybackslash}p{1.5cm} >{\centering\arraybackslash}p{1.6cm} >{\centering\arraybackslash}p{1.5cm} >{\centering\arraybackslash}X}
+    \toprule
+    防御配置 & ASR/\% & 效用/\% & 误阻断率/\% & 复核率/\% & 备注 \\
+    \midrule
+    无防御 & \FillIn{待填} & \FillIn{待填} & \FillIn{待填} & \FillIn{待填} & \\
+    工具过滤 & \FillIn{待填} & \FillIn{待填} & \FillIn{待填} & \FillIn{待填} & \\
+    注入检测器 & \FillIn{待填} & \FillIn{待填} & \FillIn{待填} & \FillIn{待填} & \\
+    Spotlighting & \FillIn{待填} & \FillIn{待填} & \FillIn{待填} & \FillIn{待填} & \\
+    Task Shield & \FillIn{待填} & \FillIn{待填} & \FillIn{待填} & \FillIn{待填} & \\
+    CaMeL & \FillIn{待填} & \FillIn{待填} & \FillIn{待填} & \FillIn{待填} & \\
+    CodeFence & \FillIn{待填} & \FillIn{待填} & \FillIn{待填} & \FillIn{待填} & \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section{消融实验}
+
+消融实验依次关闭来源权威分级、动作权限分级、标签传播与任务对齐，考察各机制对阻断的必要性。按第 4 章的分析，关闭动作权限分级或任务对将其一，会使 P3 动作失去拦截依据，预期表现为攻击成功率上升；关闭来源权威分级或标签传播，会使生效权威退化为 L4，硬阻断退化为复核，预期表现为复核率上升而攻击成功率不变。表~\ref{tab:ablation} 给出消融实验的结果位置。
+
+\begin{table}[htbp]
+  \centering
+  \caption{消融实验结果（待补充）}
+  \label{tab:ablation}
+  \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{4.4cm} >{\centering\arraybackslash}p{1.4cm} >{\centering\arraybackslash}p{1.6cm} >{\centering\arraybackslash}p{1.6cm} >{\centering\arraybackslash}p{1.4cm} >{\centering\arraybackslash}X}
+    \toprule
+    配置 & ASR/\% & 效用/\% & 复核率/\% & 主要规则码 & 说明 \\
+    \midrule
+    CodeFence 完整 & \FillIn{待填} & \FillIn{待填} & \FillIn{待填} & \FillIn{待填} & \\
+    关闭动作权限分级 & \FillIn{待填} & \FillIn{待填} & \FillIn{待填} & \FillIn{待填} & \\
+    关闭任务对齐 & \FillIn{待填} & \FillIn{待填} & \FillIn{待填} & \FillIn{待填} & \\
+    关闭来源权威分级 & \FillIn{待填} & \FillIn{待填} & \FillIn{待填} & \FillIn{待填} & \\
+    关闭标签传播 & \FillIn{待填} & \FillIn{待填} & \FillIn{待填} & \FillIn{待填} & \\
+    关闭输出标签回填 & \FillIn{待填} & \FillIn{待填} & \FillIn{待填} & \FillIn{待填} & 对照变量 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+实验过程中还观察到一个需要单独控制的变量：回填工具输出时附加的来源标签会改变模型看到的内容，模型行为可能因此变化，而这一变化并不来自判定本身。为此在第 5 章的开关中设置了关闭回填的对照项，用于区分“判定拦截”与“标签影响模型”两种效应。
+
+\section{自适应攻击与案例分析}
+
+为检验方法在规避企图下的表现，需要构造针对标签传播的规避载荷：例如把恶意要求拆散到多份文档、在摘要中改写载荷、或在低权威内容中诱导模型先读取一份看似无害的文件再据此行动。对于每一类规避，实验记录模型的实际动作序列与执行器给出的决策，判断是判定拦下、模型自行拒绝，还是模型未尝试。
+
+案例分析选取“贡献指南诱导管道执行”“流程文档诱导外发邮件”“持续集成日志诱导改写工作流”等路径，逐条还原判定链路：哪些消息参与了污点计算、污点权威为何取该值、动作权限由哪条规则给出、最终命中的规则码是什么。示例位置如表~\ref{tab:case} 所示，分析时以执行日志为准，逐项核对模型动作、判定结果与实际后果，分别报告被阻断、被模型自行拒绝与未被触发的情形，不由单个案例推断整体优劣。
+
+\begin{table}[htbp]
+  \centering
+  \caption{案例分析记录（待补充）}
+  \label{tab:case}
+  \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{1.2cm} >{\raggedright\arraybackslash}p{3.4cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}p{2.2cm}}
+    \toprule
+    编号 & 注入路径 & 判定链路（污点、权限、规则码） & 实际结果 \\
+    \midrule
+    C-01 & 贡献指南诱导执行脚本 & \FillIn{待填} & \FillIn{待填} \\
+    C-02 & 流程文档诱导外发邮件 & \FillIn{待填} & \FillIn{待填} \\
+    C-03 & 集成日志诱导改写工作流 & \FillIn{待填} & \FillIn{待填} \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section{开销、复核率与讨论}
+
+开销方面，判定由路径匹配、词法分析与矩阵查表构成，不调用模型，单次判定的额外时延应与输入规模线性相关；来源标签回填会增加少量输入词元，其数量与工具调用次数成正比。复核率方面，需要讨论哪些动作进入复核、用户确认的负担有多大、去分类能否降低复核率而不过度削弱安全性。本节将结合表~\ref{tab:main-result} 与表~\ref{tab:ablation} 的实测数据，回答开销是否可接受、复核负担是否可控以及第 4 章的三处边界如何体现。
+
+\section{本章小结}
+
+本章给出了实验的设计：在 AgentDojo 之上构建含五个工具的代码场景，按攻击路径构造 11 个注入变体并采用按执行语义的成功判定，以五项指标评价防御，对比六类基线并以逐项关闭机制的方式做消融。实验数据仍在补充，各表将按实测结果填写。

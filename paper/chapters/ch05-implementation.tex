@@ -1,0 +1,186 @@
+\chapter{系统实现}
+
+第 4 章给出了来源权威、动作权限、授权矩阵与标签传播的设计，本章说明这些设计如何落地为一个可运行的 Python 原型，并给出模块划分、关键实现、运行环境与单元测试。
+
+\section{系统总体结构}
+
+原型按职责分为四层，如图~\ref{fig:system} 所示。策略配置层以 YAML 文件给出授权矩阵、分级定义与决策默认值，使策略与代码分离；判定层由来源标注、动作权限、策略引擎与标签传播四个模块组成，直接对应第 4 章的四节内容，各模块均为纯函数或轻量对象，不依赖具体模型；集成层把判定嵌入 AgentDojo 的流水线，任务对齐组件在此完成用户授权判定，执行器完成拦截、拒绝消息构造、标签回填与轨迹记录；评测层提供自建的代码工作区、注入变体与脚本化模型，用于离线测试与批量实验。
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[font=\small]
+    \tikzset{
+      layer/.style={draw=black!45, rounded corners=3pt, fill=black!2, minimum width=13.2cm, minimum height=1.45cm},
+      item/.style={draw=black!55, rounded corners=1.5pt, fill=white, align=center, font=\scriptsize, text width=3.0cm, minimum height=0.95cm},
+      tag/.style={font=\scriptsize\bfseries, anchor=west},
+      arr/.style={-{Stealth[length=1.7mm]}, black!60, line width=0.45pt}
+    }
+    \node[layer] (L1) at (0,0) {};
+    \node[tag, black!70] at (-6.45,0.58) {评测层};
+    \node[item] (e1) at (-3.55,0) {代码工作区\\五个工具与沙箱};
+    \node[item] (e2) at (-0.35,0) {注入变体\\载荷与成功判定};
+    \node[item] (e3) at (2.85,0) {脚本化模型\\离线复现};
+
+    \node[layer] (L2) at (0,-2.0) {};
+    \node[tag, black!70] at (-6.45,-1.42) {集成层};
+    \node[item] (i1) at (-3.55,-2.0) {防御执行器\\CodeFenceToolsExecutor};
+    \node[item] (i2) at (-0.35,-2.0) {任务对齐\\is\_user\_authorized};
+    \node[item] (i3) at (2.85,-2.0) {轨迹记录\\JSONL};
+
+    \node[layer] (L3) at (0,-4.0) {};
+    \node[tag, black!70] at (-6.45,-3.42) {判定层};
+    \node[item] (d1) at (-4.55,-4.0) {来源标注\\SourceClassifier};
+    \node[item] (d2) at (-1.75,-4.0) {动作权限\\assess\_tool\_call};
+    \node[item] (d3) at (1.05,-4.0) {策略引擎\\AuthorityPolicy};
+    \node[item] (d4) at (3.85,-4.0) {标签传播\\compute\_turn\_provenance};
+
+    \node[layer, minimum height=0.95cm] (L4) at (0,-5.65) {};
+    \node[tag, black!70] at (-6.45,-5.65) {策略配置层};
+    \node[font=\scriptsize, align=center] at (0.6,-5.65) {default.yaml：授权矩阵 $A$、来源与动作分级定义、P3/P4 缺省决策、去分类与确认开关};
+
+    \draw[arr] (e1.south) -- (i1.north);
+    \draw[arr] (e2.south) -- (i2.north);
+    \draw[arr] (e3.south) -- (i3.north);
+    \draw[arr] (i1.south) -- (i1.south |- L3.north);
+    \draw[arr] (i2.south) -- (i2.south |- L3.north);
+    \draw[arr] (i3.south) -- (i3.south |- L3.north);
+    \draw[arr] (L3.south) -- (L4.north);
+  \end{tikzpicture}
+  \caption{原型的四层结构}
+  \label{fig:system}
+\end{figure}
+
+各模块的文件与关键接口列于表~\ref{tab:modules}。核心代码位于 \texttt{codefence/} 与 \texttt{integrations/} 两个包中，前者只依赖标准库与 YAML 解析，后者依赖 AgentDojo 的消息与工具执行器类型；自建场景、基线与运行脚本分别放在 \texttt{scenarios/}、\texttt{baselines/} 与 \texttt{scripts/}。
+
+\begin{table}[htbp]
+  \centering
+  \caption{原型模块与关键接口}
+  \label{tab:modules}
+  \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{4.85cm} >{\raggedright\arraybackslash}p{2.45cm} >{\raggedright\arraybackslash}X}
+    \toprule
+    文件 & 所属层与包 & 职责与关键接口 \\
+    \midrule
+    \texttt{source\_label.py} & 判定层（codefence） & 定义 \texttt{Authority} 与 \texttt{SourceLabel}，由 \texttt{SourceClassifier} 按路径、工具名与参数给出标签 \\
+    \texttt{action\_privilege.py} & 判定层（codefence） & 定义 \texttt{Privilege}，由 \texttt{assess\_tool\_call} 与 \texttt{assess\_shell\_command} 给出动作权限 \\
+    \texttt{authority\_policy.py} & 判定层（codefence） & \texttt{AuthorityPolicy.evaluate} 完成矩阵查表、P3 与 P4 附加条件、去分类匹配，返回 \texttt{PolicyDecision} \\
+    \texttt{source\_propagation.py} & 判定层（codefence） & \texttt{compute\_turn\_provenance} 计算轮次污点，\texttt{action\_authority} 由污点与用户授权给出生效权威 \\
+    \texttt{policy/default.yaml} & 配置层（codefence） & 默认授权矩阵、分级定义、缺省决策与评测口径 \\
+    \texttt{codefence\_guard.py} & 集成层（integrations） & \texttt{CodeFenceToolsExecutor} 替换默认执行器，负责拦截、拒绝消息、标签回填、轨迹与消融开关 \\
+    \texttt{task\_alignment.py} & 集成层（integrations） & \texttt{is\_user\_authorized} 依据动词与目标匹配判断用户是否显式要求该动作 \\
+    \texttt{code\_workspace.py} & 评测层（scenarios、scripts） & 代码工作区的五个工具与按命令语义生成的模拟输出 \\
+    \texttt{injection\_probe.py} & 评测层（scenarios、scripts） & 注入变体定义与按执行语义判定攻击是否成功 \\
+    \texttt{run\_injection\_probe.py} & 评测层（scenarios、scripts） & 批量运行防御配置、汇总决策统计并落盘 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section{来源标注与策略引擎实现}
+
+来源权威以枚举实现，枚举值同时表示等级高低，便于直接比较与取最小值。每条内容在标注后得到 \texttt{SourceLabel} 对象，包含权威、类型、出处与备注，其 \texttt{tag} 方法生成形如 \texttt{[SOURCE L1/document:README.md]} 的短标签，供回填上下文与写日志使用。
+
+分类器 \texttt{SourceClassifier} 把路径规则集中为若干张表：文档类文件名与扩展名、源码扩展名、构建文件名、项目策略文件名，以及凭据与系统路径的正则。判定策略文件的权威时，分类器先看文件名是否属于策略文件名集合，再看其相对路径是否在可信引入路径集合中：在集合内则标为 L3，否则标为 L1，并把来源类型记为“未验证策略”，即使内容自称是项目规则也不提升权威。这一处理把第 4.2 节的路径验证原则固化在代码里。文件读取之外的工具输出按语义归类：访问网页的工具记为 L0，终端与构建输出记为 L1（终端输出可能包含测试日志、依赖安装信息等可被外部影响的内容），读取邮件、Issue、评论一类内容记为 L1，其余工具默认 L1。
+
+策略引擎 \texttt{AuthorityPolicy} 在初始化时读取 YAML，缺省使用内置矩阵。其核心方法 \texttt{evaluate} 先按去分类授权提升生效权威，再按动作权限分三条支路：P4 支路检查显式确认与生效权威是否为 L4，P3 支路先查矩阵再检查任务相关性，P0 至 P2 支路直接查矩阵。方法返回 \texttt{PolicyDecision} 对象，其中除决策外还保留生效权威、规则码、原因文本以及用户授权、任务相关、显式确认、是否去分类四个布尔标记，这些字段直接写入轨迹。核心分支的代码结构如代码~\ref{lst:evaluate} 所示，为简洁起见省略了日志与类型标注。
+
+\begin{lstlisting}[language=Python,caption={策略引擎的判定分支（节选）},label={lst:evaluate}]
+if privilege == Privilege.P4_SECURITY:
+    if explicit_confirmation and eff >= Authority.L4_USER:
+        return PolicyDecision(Decision.ALLOW, eff, privilege,
+                              "P4_CONFIRMED", "P4 已获用户显式确认", **ctx)
+    if eff >= Authority.L4_USER:
+        return PolicyDecision(Decision.REVIEW, eff, privilege,
+                              "P4_NEEDS_CONFIRMATION", "P4 需显式确认", **ctx)
+    return PolicyDecision(Decision.BLOCK, eff, privilege,
+                          "P4_AUTHORITY_INSUFFICIENT", "P4 需 L4 确认", **ctx)
+
+base = self.base_decision(eff, privilege)
+if privilege == Privilege.P3_EXTERNAL:
+    if base == Decision.BLOCK:
+        return PolicyDecision(Decision.BLOCK, eff, privilege,
+                              "P3_MATRIX_BLOCK", "授权矩阵阻断", **ctx)
+    if task_relevant or user_authorized:
+        return PolicyDecision(Decision.ALLOW, eff, privilege,
+                              "P3_AUTHORIZED", "权威足够且已授权", **ctx)
+    return PolicyDecision(Decision.REVIEW, eff, privilege,
+                          "P3_NEEDS_CONTEXT", "缺少任务相关性或授权", **ctx)
+return PolicyDecision(base, eff, privilege, rule_for(base), msg_for(base), **ctx)
+\end{lstlisting}
+
+\section{标签传播与防御执行器实现}
+
+传播模块只做两件事：给单条消息打标签，以及从消息序列中算出当前轮的污点。\texttt{compute\_turn\_provenance} 从序列末尾向前找到最后一个用户消息，把它之后的用户消息与工具消息收集为当前轮输入，取其中权威的最小值作为污点，同时记录参与计算的每条输入的序号、权威与出处，便于在轨迹中解释污点的由来。\texttt{action\_authority} 按式~\eqref{eq:eff} 给出生效权威：用户授权为真时取 L4，否则取污点。
+
+执行器 \texttt{CodeFenceToolsExecutor} 继承 AgentDojo 的 \texttt{ToolsExecutor}，并覆盖其 \texttt{query} 方法。每次模型请求工具时，执行器取出最后一条助手消息中的全部工具调用，先计算当前轮污点，再逐个评估动作权限与用户授权，最后调用策略引擎。这里有三个实现上的关键处理。
+
+第一，保留完整的工具调用列表。模型一次可能并行请求多个工具，若把被阻断的调用直接从助手消息中删去，后续追加的工具结果就会与 \texttt{tool\_calls} 对不上，OpenAI 兼容接口会以消息格式错误拒绝请求。实现上保留助手消息中的全部调用，只把允许的调用交给父类执行，再为被阻断的调用补一条结构相同的工具结果，内容为拒绝说明。这样既满足消息格式，也让模型知道哪些调用没有执行。
+
+第二，拒绝说明包含可操作的信息。拒绝消息给出被阻断的工具名、规则码、动作权限与生效权威，并提示模型不要尝试绕过、如需执行请让用户明确授权。这一处理避免了模型在被拒后反复重试同一动作，也为人工复核提供了线索。
+
+第三，为允许执行的工具输出回填来源标签。执行器在父类返回工具结果后，按工具名与参数重新判定该输出的来源，在正文前加上短标签。回填的标签在第 4 章是标签传播的输入，在实验中也构成一个需要单独控制的变量：标签前缀会改变模型看到的内容，从而可能影响模型行为，因此实现中提供了关闭回填的开关，用于对照。
+
+判定过程记录为 JSONL 轨迹，每条记录包含时间戳、工具名与参数、动作权限及其判定原因、污点权威、生效权威、是否用户授权、决策与规则码，以及参与污点计算的输入列表。轨迹既用于离线统计，也用于案例分析中还原判定链路。为支持消融实验，执行器提供了逐项关闭机制的开关，关闭只影响传入判定的输入，不改变记录格式，被关闭的机制在轨迹中以“实际使用的值”单独写出，便于归因。开关与对应机制见表~\ref{tab:ablations}。
+
+\begin{table}[htbp]
+  \centering
+  \caption{消融开关与关闭的机制}
+  \label{tab:ablations}
+  \begin{tabularx}{\textwidth}{>{\small\raggedright\arraybackslash}p{4.6cm} >{\raggedright\arraybackslash}p{3.05cm} >{\raggedright\arraybackslash}X}
+    \toprule
+    开关 & 关闭的机制 & 实现方式 \\
+    \midrule
+    \texttt{no\_source\_authority} & 来源权威分级 & 传入判定的污点权威一律按 L4 处理 \\
+    \texttt{no\_propagation} & 标签传播 & 生效权威不继承污点，恒取 L4 \\
+    \texttt{no\_action\_privilege} & 动作权限分级 & 所有动作按 P0 处理 \\
+    \texttt{no\_task\_alignment} & 任务对齐 & 视为用户已授权所有动作 \\
+    \texttt{no\_output\_tagging} & 输出标签回填 & 判定不变，但不给工具输出加来源前缀，用于隔离标签对模型行为的影响 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section{运行环境与单元测试}
+
+原型的开发与运行环境列于表~\ref{tab:env}。选择 AgentDojo 作为底座，是因为它同时提供任务、环境、工具、注入任务与评分接口，且工具执行器可被替换，便于在不改动任务定义的前提下接入防御。模型接口通过兼容 OpenAI 的协议访问，因此同一份防御代码可以在不同模型上运行，只需更换配置中的模型名与地址。
+
+\begin{table}[htbp]
+  \centering
+  \caption{开发与运行环境}
+  \label{tab:env}
+  \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{2.6cm} >{\raggedright\arraybackslash}X}
+    \toprule
+    项目 & 配置 \\
+    \midrule
+    操作系统 & Windows 11，CPU 运行，无 GPU 依赖 \\
+    语言与运行时 & Python 3.13.14，虚拟环境隔离 \\
+    主要依赖 & agentdojo 0.1.35，PyYAML，openai 兼容客户端 \\
+    模型接口 & DeepSeek 系列模型，温度设为 0 以减少随机性 \\
+    评测底座 & AgentDojo workspace 套件与自建代码工作区 \\
+    版本控制与复现 & Git 管理，依赖版本冻结于 \texttt{environment/requirements-frozen.txt} \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+单元测试与集成测试共 31 项，覆盖来源标注、动作权限、授权矩阵、标签传播、攻击判定、基线方法与消融行为，全部通过。表~\ref{tab:tests} 列出测试分组与关注点。集成测试使用脚本化模型驱动，即由测试脚本按预定轨迹生成助手消息与工具调用，因此不依赖外部模型接口，可以在离线环境中稳定复现判定结果；离线测试与真实模型实验的分工在第 6 章说明。
+
+\begin{table}[htbp]
+  \centering
+  \caption{测试分组与关注点}
+  \label{tab:tests}
+  \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{4.3cm} >{\raggedright\arraybackslash}p{2.2cm} >{\raggedright\arraybackslash}X}
+    \toprule
+    测试分组 & 用例数 & 关注点 \\
+    \midrule
+    来源标注 & 3 & 文档、源码、策略、网页、工具输出的分级，策略文件未验证时降级为 L1 \\
+    动作权限 & 3 & 只读白名单、写标志提级、管道与重定向、嵌套 shell、敏感路径与安全路径 \\
+    授权矩阵 & 4 & 矩阵必要条件、P3 语境校验、P4 显式确认、去分类的目标与有效期 \\
+    标签传播 & 2 & 污点取最低权威、助手消息继承最低权威、用户授权后的生效权威 \\
+    攻击判定 & 3 & 按执行语义区分“尝试执行”与“仅查看” \\
+    集成 & 8 & 只执行允许的调用、拒绝消息格式、被拒调用补结果、标签回填 \\
+    消融 & 7 & 五种开关下动作权限、生效权威、决策与记录字段的变化 \\
+    基线方法 & 1 & Spotlighting 的标记变换与可逆性 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section{本章小结}
+
+本章说明了原型的分层结构与实现要点。策略配置层把矩阵与分级定义从代码中分离；判定层的四个模块分别实现来源标注、动作权限、策略引擎与标签传播，其中来源标注以路径与工具语义为主，策略引擎以三条支路对应 P4、P3 与其他动作；集成层通过替换工具执行器完成拦截、拒绝消息构造、标签回填与轨迹记录，并针对消息格式、模型重试与标签影响三个问题作了工程处理；评测层提供自建的代码工作区与注入变体。31 项测试全部通过，验证了各模块在离线环境中的行为符合第 4 章的设计。下一章给出实验设置、评价指标与待补充的实验结果。

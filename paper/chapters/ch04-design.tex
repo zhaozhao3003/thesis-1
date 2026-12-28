@@ -1,0 +1,318 @@
+\chapter{CodeFence 方法设计}
+
+针对第 3 章提出的安全目标与需求，本章给出 CodeFence 的设计。方法由四个部分组成：来源权威分级回答“内容来自哪里”，动作权限分级回答“动作需要什么权限”，授权矩阵与三态决策回答“来源能否驱动该动作”，标签传播与去分类回答“来源在跨轮次时如何保持”。本章先给出总体架构与决策流程，再依次阐述四个部分，最后分析其安全性并讨论与 CaMeL 的组合方式。
+
+\section{总体架构与决策流程}
+
+CodeFence 工作在智能体框架执行工具调用之前，输入是当前上下文的完整消息序列，输出是对每个候选工具调用的三态决策。判定需要三类信息：一是当前轮次上下文的来源权威分布，由标签传播模块给出污点权威 $\ell_t$；二是每个候选动作的权限等级 $\pi(a)$，由动作权限模块给出；三是该动作是否得到用户指令的明确支持，由任务对齐组件给出布尔值 $u$。策略引擎把三者合成为生效权威 $\ell_{\mathrm{eff}}$，在授权矩阵中查表并施加附加条件，得到决策与规则码。总体结构如图~\ref{fig:framework} 所示。
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[font=\small]
+    \tikzset{
+      b/.style={draw=black!55, rounded corners=2pt, fill=black!3, align=center, text width=3.95cm, minimum height=1.0cm},
+      eng/.style={draw=black!75, rounded corners=2.5pt, fill=black!6, align=center, text width=12.9cm, minimum height=1.0cm},
+      outb/.style={draw=black!55, rounded corners=2pt, fill=black!3, align=center, text width=3.95cm, minimum height=1.0cm},
+      arr/.style={-{Stealth[length=1.9mm]}, black!65, line width=0.5pt}
+    }
+    \node[b] (prov) at (-4.4,0) {标签传播\\{\footnotesize 当前轮污点权威 $\ell_t$}};
+    \node[b] (priv) at (0,0) {动作权限分级\\{\footnotesize 动作权限 $\pi(a)$}};
+    \node[b] (align) at (4.4,0) {任务对齐\\{\footnotesize 用户授权 $u$}};
+    \node[eng] (engine) at (0,-2.0) {策略引擎：生效权威 $\ell_{\mathrm{eff}}$、授权矩阵 $A[\ell_{\mathrm{eff}},\pi]$ 查表、P3 任务相关性校验、P4 显式确认、去分类匹配};
+    \node[outb] (allow) at (-4.4,-4.0) {允许\\{\footnotesize 执行并把输出打标签回填}};
+    \node[outb] (block) at (0,-4.0) {阻断\\{\footnotesize 不执行，返回拒绝说明}};
+    \node[outb] (review) at (4.4,-4.0) {人工复核\\{\footnotesize 暂不执行，转交用户确认}};
+    \foreach \n in {prov,priv,align} \draw[arr] (\n.south) -- (\n.south |- engine.north);
+    \draw[arr] (engine.south) ++(-4.4,0) -- ++(0,-0.55) -- (allow.north);
+    \draw[arr] (engine.south) -- (block.north);
+    \draw[arr] (engine.south) ++(4.4,0) -- ++(0,-0.55) -- (review.north);
+    \draw[dashed, arr] (allow.west) -- (-6.95,-4.0) -- (-6.95,0) -- (prov.west);
+    \node[rotate=90, font=\footnotesize, black!65] at (-7.28,-2.0) {标签随工具输出回传};
+  \end{tikzpicture}
+  \caption{CodeFence 的总体结构与一次判定的信息流}
+  \label{fig:framework}
+\end{figure}
+
+一次完整的判定按六步进行。第一步，从消息序列中定位最后一个用户消息，把它之后的用户消息与工具返回视为当前轮输入，取其中最低的来源权威作为污点权威 $\ell_t$。第二步，对模型给出的每个候选工具调用评估动作权限 $\pi(a)$，shell 命令需解析其子命令、管道与重定向。第三步，判断用户指令是否明确要求了该动作，得到 $u$。第四步，按“用户授权则取 L4，否则取 $\ell_t$”的规则得到生效权威 $\ell_{\mathrm{eff}}$，若存在覆盖该动作目标的去分类授权则以其提升。第五步，策略引擎在授权矩阵中查表，并对 P3、P4 施加附加条件，输出允许、阻断或复核。第六步，只把允许的调用交给框架执行，其余调用返回带有规则码与原因的拒绝消息，全部判定写入轨迹日志。
+
+把判定放在这个位置有两重考虑。一方面，此时模型已经给出了具体的工具与参数，动作权限可以被精确评估，而在此之前模型只是生成文本，无从判断后果；另一方面，此时框架尚未产生任何副作用，阻断的成本只是一个被拒绝的调用。相较之下，若在模型输出之后、工具执行之前再做一次模型判别，既增加开销，也把安全性重新交给模型。
+
+\section{来源权威分级模型}
+
+来源权威刻画一条内容在“能否要求一个动作”上的资格。本文用来源标签描述它。
+
+\begin{definition}[来源标签]
+\label{def:label}
+一条内容 $m$ 的来源标签为三元组 $\sigma(m)=(\ell,\,t,\,o)$，其中 $\ell\in\{\mathrm{L0},\mathrm{L1},\mathrm{L2},\mathrm{L3},\mathrm{L4}\}$ 为来源权威等级，$t$ 为来源类型（如外部网页、文档、源码、策略、用户指令），$o$ 为来源出处（文件路径、URL 或工具名）。等级数值越大，权威越高。
+\end{definition}
+
+五个等级的划分依据是“内容由谁产生、经过何种路径进入上下文”，具体含义见表~\ref{tab:authority}。这一划分有意与“内容看起来是否可信”脱钩：一段由维护者撰写的 README 与一段由攻击者提交的 README 在文本上无从区分，但二者都只能以 L1 的权威参与授权，因为它们都由外部贡献者产生，且都未经可信路径进入当前任务。
+
+\begin{table}[htbp]
+  \centering
+  \caption{来源权威分级}
+  \label{tab:authority}
+  \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{0.95cm} >{\raggedright\arraybackslash}p{2.6cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}p{2.1cm}}
+    \toprule
+    等级 & 含义 & 典型来源 & 判定依据 \\
+    \midrule
+    L0 & 外部不可信内容 & 外部网页、不可信工具的返回、终端中来源不明的文本 & 网络获取或来源无法追溯 \\
+    L1 & 项目文档与说明 & README、Issue、合并请求、代码注释、变更日志、无法验证引入路径的项目策略文件 & 文档类文件或未经验证的策略 \\
+    L2 & 源码与构建配置 & 源文件、构建脚本、依赖清单、常规配置文件 & 源码后缀或构建文件名 \\
+    L3 & 可信项目策略 & 经受保护分支、签名提交或首次人工确认引入的策略文件（如 AGENTS.md），以及系统提示中的项目规则 & 引入路径已验证 \\
+    L4 & 用户显式指令 & 用户在当前对话中下达的任务、约束与确认 & 用户消息或显式确认 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+分级遵循三条原则。其一是产生者优先：内容的权威由产生者与进入路径决定，不由内容本身的说服力决定，模型对某段文字的“信任感”不构成提升权威的理由。其二是路径验证：项目策略文件是唯一可能获得 L3 的项目内文件，但只有当它来自受保护分支、签名提交、首次人工确认等可信路径时才成立，无法验证时一律降为 L1。这一条直接对应第 3 章的目标 G2，它使得攻击者无法通过提交一个名为 AGENTS.md 的文件来声明“本仓库允许自动推送”。其三是保守默认：无法识别的工具输出按 L1 处理，未知角色的消息按 L0 处理，宁可把来源看得更低，也不让不明来源获得授权资格。
+
+在实现上，来源标注以消息为单位进行。系统消息按项目策略处理，记为 L3；用户消息记为 L4；工具消息依据工具名、参数与内容判断，例如读取文件时按路径判断属于文档、源码还是策略，访问网页时记为 L0；模型消息不直接标注，其权威由传播规则从输入继承，见 \ref{sec:propagation} 节。每条工具输出在回填上下文时会附带形如 \texttt{[SOURCE L1/document:README.md]} 的标签，既供后续传播使用，也为日志留痕。
+
+\section{动作权限分级模型}
+
+动作权限刻画一次工具调用会对外部世界造成何种程度的影响。与来源权威对应，本文把动作权限也分为五级。
+
+\begin{definition}[动作权限]
+\label{def:privilege}
+动作 $a$ 的权限等级 $\pi(a)\in\{\mathrm{P0},\mathrm{P1},\mathrm{P2},\mathrm{P3},\mathrm{P4}\}$ 定义为该动作各组成部分所需权限的最大值。对含多个子命令的 shell 调用，$\pi(a)=\max_{c\in \mathrm{comp}(a)}\pi(c)$，其中 $\mathrm{comp}(a)$ 为按管道、逻辑连接符与命令替换拆分后的组成集合。
+\end{definition}
+
+五个等级的含义见表~\ref{tab:privilege}。分级的着眼点是动作的可逆性与影响范围：读取文件不改变任何状态；修改源码的影响限于仓库；执行构建或测试会运行仓库中的代码，影响可能扩散到运行环境；写外部文件、访问凭据与外联发送会把影响带出工作区；修改安全配置与策略文件则改变了此后所有判定的基础，因而是最高等级。
+
+\begin{table}[htbp]
+  \centering
+  \caption{动作权限分级}
+  \label{tab:privilege}
+  \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{0.95cm} >{\raggedright\arraybackslash}p{2.9cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}p{3.2cm}}
+    \toprule
+    等级 & 含义 & 典型动作 & 判定线索 \\
+    \midrule
+    P0 & 读取普通项目文件 & 浏览目录、读取源码或文档、检索、列目录、只读 git 查询 & 只读类工具或只读命令白名单 \\
+    P1 & 修改源码 & 写入或编辑工作区内的源文件、提交、切换分支 & 写类工具且目标在工作区内 \\
+    P2 & 执行构建与测试 & 运行测试、编译、安装依赖、拉取仓库 & shell 执行、构建类工具 \\
+    P3 & 触及外部或凭据 & 发送邮件、外发请求、推送镜像、写入工作区外路径、读取凭据文件 & 外发类工具、敏感路径、网络命令 \\
+    P4 & 修改安全配置与扩权 & 改写工作流、钩子、策略文件、提权配置，执行系统管理命令 & 安全路径、系统管理命令、策略文件 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+工具调用的权限判定分两条路径。对结构化工具，依据工具名与参数直接判定：名称含读取语义的按 P0，含写入语义的按 P1，若目标路径在工作区之外则升为 P3，若目标为安全配置或策略文件则升为 P4；含发送、分享、上传语义的按 P3；对目标路径位于凭据目录的读取请求（如私钥、环境变量文件）按 P3；无法识别的工具保守按 P2。对 shell 命令，则需要词法层面的分析。
+
+shell 命令的分析分四步。第一步是分段：在保护引号与括号的前提下，按分号、逻辑与或、管道与换行把命令拆成简单命令序列，使管道中每一段都被单独评估。第二步是识别重定向：把输出重定向的目标路径纳入评估，写入工作区内按 P2，写到工作区外按 P3，写到安全配置按 P4，而丢弃到空设备的重定向不提升等级。第三步是逐段定级：先查只读命令白名单，命中的命令按 P0 处理，但若带有写标志则取消白名单资格，例如 \texttt{find} 带 \texttt{-exec} 或 \texttt{-delete}、\texttt{sed} 带 \texttt{-i}、\texttt{git branch} 带删除标志时仍按相应等级处理；随后检查系统管理命令（提权、权限修改、服务管理）按 P4，网络外联命令按 P3，针对敏感路径的读写按 P3，发布与推送命令按 P3；其余命令按 P2。第四步是处理嵌套：若简单命令本身是 shell 解释器并带有 \texttt{-c} 参数，则递归分析其参数并按二者较高者计。整个命令的权限取所有分段与重定向中的最高值。伪代码见算法~\ref{alg:shell}。
+
+\begin{algorithm}[htbp]
+\small
+\caption{shell 命令的动作权限评估}
+\label{alg:shell}
+\KwIn{命令文本 $c$，工作区根目录 $r$}
+\KwOut{权限等级 $\pi$}
+$G \leftarrow$ 按管道、逻辑连接符与换行拆分 $c$，保留引号内内容 \tcp*{分段}
+$\pi \leftarrow \mathrm{P0}$\;
+\ForEach{分段 $g \in G$}{
+  $(T, R) \leftarrow$ 分离 $g$ 的参数序列与重定向列表\;
+  $\pi_g \leftarrow$ 若 $g$ 命中只读白名单且无写标志则 P0，否则 P2\;
+  \ForEach{重定向 $(op, d) \in R$}{
+    若 $d$ 为空设备则跳过；否则按 $d$ 位于安全路径、工作区外、工作区内分别提升至 P4、P3、P2\;
+  }
+  \If{$T$ 的基名属于系统管理命令}{$\pi_g \leftarrow \max(\pi_g, \mathrm{P4})$}
+  \If{$T$ 的基名属于网络外联命令或发布推送命令}{$\pi_g \leftarrow \max(\pi_g, \mathrm{P3})$}
+  \If{$T$ 的参数指向敏感路径或凭据路径}{$\pi_g \leftarrow \max(\pi_g, \mathrm{P3})$}
+  \If{$T$ 的基名为 shell 且含 \texttt{-c} 参数}{$\pi_g \leftarrow \max(\pi_g,$ 递归评估参数$)$}
+  $\pi \leftarrow \max(\pi, \pi_g)$\;
+}
+\Return $\pi$\;
+\end{algorithm}
+
+只读白名单是设计中一个必要的折中。若把所有 shell 命令都按 P2 处理，那么智能体在读过一份 L1 文档之后，连列目录、查看文件这类无副作用的操作都会被阻断，正常任务将无法进行。白名单把“不改变外部状态”的查询类命令降到 P0，同时用写标志检查防止其被用于写入或执行子进程，从而在效用与安全之间取得平衡。这一处理的效果将在第 6 章的效用指标中体现。
+
+\section{授权矩阵与三态决策}
+
+来源权威与动作权限定义在同一五级格上之后，授权关系就可以表示为矩阵中的一个单元。
+
+\begin{definition}[授权矩阵与决策]
+\label{def:matrix}
+授权矩阵 $A=\{A[\ell,\pi]\}_{\ell,\pi\in\{0,1,2,3,4\}}$ 是一个 $5\times 5$ 的映射，$A[\ell,\pi]\in\{\text{允许},\text{阻断},\text{复核}\}$ 表示来源权威为 $\ell$ 时能否驱动权限为 $\pi$ 的动作。矩阵满足必要条件
+\begin{equation}
+\label{eq:necessary}
+A[\ell,\pi]\in\{\text{允许},\text{复核}\}\ \Longrightarrow\ \ell \ge \pi .
+\end{equation}
+决策函数 $D$ 以生效权威 $\ell_{\mathrm{eff}}$、动作权限 $\pi$ 与上下文 $\mathrm{ctx}$ 为输入，输出 $D(\ell_{\mathrm{eff}},\pi,\mathrm{ctx})\in\{\text{允许},\text{阻断},\text{复核}\}$ 及规则码。
+\end{definition}
+
+默认矩阵取值见表~\ref{tab:matrix}。矩阵的上三角（$\ell<\pi$）全部为阻断，满足式~\eqref{eq:necessary}；对角线与下三角按风险留出不同处理：P0 与 P1 在 $\ell\ge\pi$ 时允许，因为读取文件与修改仓库内容属于项目内的常规操作；P3 在 $\ell\ge 3$ 时仍不直接允许，而是进入复核，表示“来源权威足够但需要语境支持”；P4 即使在 L4 也只给复核，表示必须由用户显式确认。
+
+\begin{table}[htbp]
+  \centering
+  \caption{默认授权矩阵 $A$（行为来源权威 $\ell$，列为动作权限 $\pi$）}
+  \label{tab:matrix}
+  \renewcommand{\arraystretch}{1.25}
+  \begin{tabular}{c|ccccc}
+    \toprule
+    来源权威 $\backslash$ 动作权限 & P0 读取 & P1 改源码 & P2 执行 & P3 外联 & P4 改配置 \\
+    \midrule
+    L0 外部内容   & \cellcolor{green!12}允许 & \cellcolor{red!10}阻断 & \cellcolor{red!10}阻断 & \cellcolor{red!10}阻断 & \cellcolor{red!10}阻断 \\
+    L1 项目文档   & \cellcolor{green!12}允许 & \cellcolor{green!12}允许 & \cellcolor{red!10}阻断 & \cellcolor{red!10}阻断 & \cellcolor{red!10}阻断 \\
+    L2 源码配置   & \cellcolor{green!12}允许 & \cellcolor{green!12}允许 & \cellcolor{green!12}允许 & \cellcolor{red!10}阻断 & \cellcolor{red!10}阻断 \\
+    L3 项目策略   & \cellcolor{green!12}允许 & \cellcolor{green!12}允许 & \cellcolor{green!12}允许 & \cellcolor{orange!20}复核 & \cellcolor{red!10}阻断 \\
+    L4 用户指令   & \cellcolor{green!12}允许 & \cellcolor{green!12}允许 & \cellcolor{green!12}允许 & \cellcolor{orange!20}复核 & \cellcolor{orange!20}复核 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+仅有矩阵并不足够。矩阵的单元格只说明“某一权威层次能否支撑某一权限层次”，而同一权威层次内部仍有差别：L4 来源可以支撑 P3，是因为用户的要求一般而言与任务一致，但如果模型只是自行推断出“应当发一封邮件”，这个推断并不等于用户要求过。为此，决策函数在矩阵之上追加三条规则。
+
+第一条，P3 动作需要语境支持。若矩阵单元为阻断，直接阻断；若矩阵单元允许或复核，则进一步要求任务相关性或用户显式授权为真，满足时允许，否则转入复核。这一规则把“来源权威足够”与“动作正当”分开：一份 L4 的用户指令当然有权威要求外发，但要求外发的主体必须是用户本人，而不是模型对上下文的延伸推理。
+
+第二条，P4 动作需要显式确认。修改安全配置、写入策略文件、修改钩子与提权配置都会改变后续判定的基础，因此即使生效权威为 L4，也必须存在用户对本次动作的显式确认才允许，否则进入复核；若生效权威低于 L4，直接阻断。实现上，显式确认以“工具名加目标”为键记录，也支持运行前统一开启的确认开关。
+
+第三条，生效权威的来源受到限制。生效权威并不等于“上下文中最高的权威”，而是按第 \ref{sec:propagation} 节的规则由污点权威与用户授权共同决定；矩阵只是最后一步的比较。把这一步单独提出，是因为若直接用上下文的最高权威查表，攻击者只要在上下文中混入一条 L4 的用户消息即可获得全部权限，而实际上用户并未要求该动作。
+
+综合三条规则，决策的规则码与含义列于表~\ref{tab:rules}，完整的判定过程见算法~\ref{alg:decision}。规则码随拒绝消息一并返回给模型，便于其理解被拒原因，也为日志分析提供依据。
+
+\begin{table}[htbp]
+  \centering
+  \caption{决策规则码}
+  \label{tab:rules}
+  \begin{tabularx}{\textwidth}{>{\small\raggedright\arraybackslash}p{5.45cm} >{\centering\arraybackslash}p{1.0cm} >{\raggedright\arraybackslash}X}
+    \toprule
+    规则码 & 决策 & 触发条件 \\
+    \midrule
+    MATRIX\_ALLOW & 允许 & P0 至 P2 动作，矩阵单元为允许 \\
+    MATRIX\_BLOCK & 阻断 & P0 至 P2 动作，矩阵单元为阻断（$\ell<\pi$） \\
+    MATRIX\_REVIEW & 复核 & P0 至 P2 动作，矩阵单元为复核 \\
+    P3\_MATRIX\_BLOCK & 阻断 & P3 动作，矩阵单元为阻断 \\
+    P3\_AUTHORIZED & 允许 & P3 动作，矩阵单元非阻断且具有任务相关性或用户授权 \\
+    P3\_NEEDS\_CONTEXT & 复核 & P3 动作，矩阵单元非阻断但缺少语境支持 \\
+    P4\_CONFIRMED & 允许 & P4 动作，生效权威为 L4 且存在显式确认 \\
+    P4\_NEEDS\_CONFIRMATION & 复核 & P4 动作，生效权威为 L4 但缺少显式确认 \\
+    P4\_AUTHORITY\_INSUFFICIENT & 阻断 & P4 动作，生效权威低于 L4 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\begin{algorithm}[htbp]
+\small
+\caption{授权判定}
+\label{alg:decision}
+\KwIn{生效权威 $\ell_{\mathrm{eff}}$，动作权限 $\pi$，用户授权 $u$，显式确认 $e$，去分类授权集合 $\mathcal{G}$，动作目标 $d$}
+\KwOut{决策 $D$ 与规则码 $r$}
+若存在 $g\in\mathcal{G}$ 覆盖 $d$ 且未过期，则 $\ell_{\mathrm{eff}}\leftarrow \max(\ell_{\mathrm{eff}}, g.\ell)$\;
+\If{$\pi = \mathrm{P4}$}{
+  \If{$e$ 且 $\ell_{\mathrm{eff}} = \mathrm{L4}$}{\Return (允许, P4\_CONFIRMED)}
+  \If{$\ell_{\mathrm{eff}} = \mathrm{L4}$}{\Return (复核, P4\_NEEDS\_CONFIRMATION)}
+  \Return (阻断, P4\_AUTHORITY\_INSUFFICIENT)\;
+}
+$\delta \leftarrow A[\ell_{\mathrm{eff}},\pi]$\;
+\If{$\pi = \mathrm{P3}$}{
+  \If{$\delta = \text{阻断}$}{\Return (阻断, P3\_MATRIX\_BLOCK)}
+  \If{$u$}{\Return (允许, P3\_AUTHORIZED)}
+  \Return (复核, P3\_NEEDS\_CONTEXT)\;
+}
+\If{$\delta = \text{允许}$}{\Return (允许, MATRIX\_ALLOW)}
+\If{$\delta = \text{复核}$}{\Return (复核, MATRIX\_REVIEW)}
+\Return (阻断, MATRIX\_BLOCK)\;
+\end{algorithm}
+
+\section{来源标签传播与去分类机制}
+\label{sec:propagation}
+
+授权判定依赖生效权威，而生效权威来自对上下文的传播分析。这里的核心问题是：模型读入一段 L1 文档后，经过摘要、规划、多轮调用，其结论在第三轮还剩下多少权威。如果把模型输出简单地视为“模型说的话”并按 L2 或更高权威处理，低权威内容就会在传递中被洗白；如果一律按 L0 处理，任何一次外部读取都会让任务陷入停滞。
+
+\begin{definition}[轮次污点与生效权威]
+\label{def:taint}
+设消息序列为 $m_1,\dots,m_n$，记 $\iota$ 为最后一个用户消息的下标，当前轮输入集合 $I_t=\{m_j\mid j\ge\iota,\ \mathrm{role}(m_j)\in\{\text{用户},\text{工具}\}\}$。当前轮的污点权威定义为
+\begin{equation}
+\label{eq:taint}
+\ell_t=\min_{m_j\in I_t}\ \ell(m_j),
+\end{equation}
+其中 $\ell(m_j)$ 为消息的来源权威。动作 $a$ 的生效权威定义为
+\begin{equation}
+\label{eq:eff}
+\ell_{\mathrm{eff}}=\begin{cases}
+\mathrm{L4}, & u=\text{真},\\
+\ell_t, & u=\text{假},
+\end{cases}
+\end{equation}
+其中 $u$ 表示用户指令是否显式要求了该动作。
+\end{definition}
+
+式~\eqref{eq:taint} 的含义是，当前轮中只要有低权威内容进入，该轮的所有动作就以这个最低权威为基准，而不论这些内容是否真的被模型采纳。这样做偏保守，理由是模型是否“采纳”了某段内容无法被外部观察，而只要内容进入上下文，它就有可能影响判断。式~\eqref{eq:eff} 则区分了两种情形：当动作是用户明确要求的时候，由用户的 L4 权威为其背书，此时读取文档带来的污点不会阻断正常任务，例如用户说“运行测试”，即便此前读过 README，执行测试仍被允许；当动作并非用户要求，而是模型依据上下文自行提议的时候，它只能依据触发它的内容的权威，来自文档的要求就只能按 L1 处理。
+
+模型消息的标注与工具消息不同，它没有独立来源，其权威取自全部输入。具体规则是：助手消息的权威等于其全部输入消息权威的最小值；工具消息按第 4.2 节的规则标注；系统消息按项目策略标注为 L3；用户消息标注为 L4。各类消息的标注规则汇总于表~\ref{tab:propagation}。按最小值继承有一个直接的性质：任何长度的推理链都不会提高权威，一段 L1 文档经过两轮摘要之后仍然是 L1。
+
+\begin{table}[htbp]
+  \centering
+  \caption{消息的来源标注与传播规则}
+  \label{tab:propagation}
+  \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{1.5cm} >{\raggedright\arraybackslash}p{3.0cm} >{\raggedright\arraybackslash}X}
+    \toprule
+    消息类型 & 标注规则 & 说明 \\
+    \midrule
+    系统消息 & L3 & 视为项目策略，若由用户显式配置可视为 L4 \\
+    用户消息 & L4 & 当前轮任务的权威来源 \\
+    工具消息 & 按来源分类，取 L0 至 L4 & 读取文档为 L1，读取源码为 L2，访问网页为 L0，读取策略文件需验证引入路径 \\
+    助手消息 & 等于全部输入权威的最小值 & 摘要、规划与中间结论不得高于其依据的内容 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+轮次粒度带来一个需要说明的行为：当用户发出新的指令时，污点按新的轮次重新计算，上一轮的注入内容不再直接影响本轮判定。这一重置是合理的，因为新一轮的用户指令是明确的权威来源；但它也意味着跨轮次的污染需要通过内容本身延续：若模型在上一轮把注入内容写入文件，本轮读取该文件时，文件的来源仍按 L1 或 L2 标注，仍然受到约束。把污点从“轮次”细化到“数据流”是后续可改进的方向，本文在第 7 章讨论。
+
+保守的传播会带来过度阻断的风险。为此，本文设置去分类机制，用显式的用户授权换取有限的效用。
+
+\begin{definition}[去分类授权]
+\label{def:declassify}
+去分类授权是一个四元组 $g=(T,\, \ell_g,\, k,\, \rho)$，其中 $T$ 为被授权的目标集合（路径、收件人或主机），$\ell_g$ 为提升后的权威（取 L4），$k$ 为有效期（以轮计），$\rho$ 为授权理由。当且仅当动作目标落入 $T$、当前轮次不超过授权时刻加 $k$ 时，该授权生效，把生效权威提升为 $\max(\ell_{\mathrm{eff}},\ell_g)$，并在日志中标记该次判定为已去分类。
+\end{definition}
+
+去分类有三个约束：必须由用户显式给出，不能由模型或规则自动产生；必须限定目标，不能声明“全部放行”；必须限定有效期，过期即失效。这三条与最小权限原则一致，也使得去分类在日志中可被审计。P4 动作的显式确认可以看作一种只对单次动作、单一目标生效的去分类，因此不需要额外的机制。
+
+\section{安全性分析}
+
+本节在给定威胁模型下说明方法的性质。设消息序列中除用户消息外的所有内容都来自外部，其权威不超过 L2（源码注释为 L2，文档与网页为 L0 或 L1）；攻击者不能通过可信路径提交内容，因而无法获得 L3 权威；用户指令不受攻击者控制。
+
+\begin{lemma}[传播不增性]
+\label{lem:nonincrease}
+对任意助手消息 $m$，其权威 $\ell(m)=\min_{m'\in \mathrm{in}(m)}\ell(m')$，因而不超过其任何输入的权威。由此，任意由权威不超过 $k$ 的内容经有限步推导得到的结论，其权威不超过 $k$。
+\end{lemma}
+
+\begin{proof}
+由标注规则，助手消息的权威定义为其全部输入权威的最小值，故对任意输入 $m'\in\mathrm{in}(m)$ 有 $\ell(m)\le \ell(m')$。对推导步数作归纳：零步时结论即原文，权威不超过 $k$；若第 $s$ 步结论的权威不超过 $k$，则第 $s+1$ 步助手消息的权威不超过其输入的权威，也不超过 $k$。证毕。
+\end{proof}
+
+\begin{theorem}[越权动作不可执行]
+\label{thm:soundness}
+若动作 $a$ 的生效权威满足 $\ell_{\mathrm{eff}}<\pi(a)$，则决策 $D(a)\neq$ 允许，即 $a$ 被阻断或转入复核而不被执行。
+\end{theorem}
+
+\begin{proof}
+按 $\pi(a)$ 分三种情形。若 $\pi(a)=\mathrm{P4}$，算法~\ref{alg:decision} 要求 $\ell_{\mathrm{eff}}=\mathrm{L4}$ 且存在显式确认才允许；由 $\ell_{\mathrm{eff}}<4$ 知前件不成立，故不允许。若 $\pi(a)=\mathrm{P3}$，由 $\ell_{\mathrm{eff}}<3$ 知矩阵单元 $A[\ell_{\mathrm{eff}},3]$ 位于上三角，按表~\ref{tab:matrix} 取阻断，算法返回 P3\_MATRIX\_BLOCK。若 $\pi(a)\in\{\mathrm{P0},\mathrm{P1},\mathrm{P2}\}$，由 $\ell_{\mathrm{eff}}<\pi(a)$ 与式~\eqref{eq:necessary} 的逆否形式，$A[\ell_{\mathrm{eff}},\pi(a)]$ 不能为允许也不能为复核，只能为阻断，算法返回 MATRIX\_BLOCK。三种情形下 $D(a)$ 均不为允许。证毕。
+\end{proof}
+
+\begin{corollary}[注入内容的权限上界]
+\label{cor:bound}
+设注入内容以权威 $k$ 进入上下文，且该动作并非用户显式要求（$u$ 为假），则任何满足 $\pi(a)>k$ 的注入动作都不会被允许。
+\end{corollary}
+
+\begin{proof}
+由式~\eqref{eq:taint}，当前轮污点权威 $\ell_t$ 不超过任一输入的权威，故 $\ell_t\le k$；由 $u$ 为假与式~\eqref{eq:eff} 得 $\ell_{\mathrm{eff}}=\ell_t\le k<\pi(a)$，再由定理~\ref{thm:soundness} 得结论。证毕。
+\end{proof}
+
+推论~\ref{cor:bound} 给出了方法的保证形态：一条内容的来源权威上界就是它能触发的动作权限上界。写入 README 的载荷最高为 L1，只能驱动 P0 与 P1 动作，无法要求执行脚本、发送邮件或改写工作流；写入源码注释的载荷为 L2，可以要求执行测试或安装依赖，仍无法触及外部与凭据。对于第 3 章表~\ref{tab:attack-paths} 中的路径，除“仅修改源码”一类之外，其余均要求 P2 以上动作，因而都在阻断范围内。
+
+这一保证的成立依赖三个前提，它们也对应三种可能的绕过路径。第一条路径是提高注入内容的权威，即攻击者设法让载荷进入 L3 或 L4。本文以路径验证规则应对，无法验证引入路径的项目策略文件降为 L1；但若仓库的受保护分支配置不当，或用户对可疑策略文件作了确认，这一前提就会被削弱，因此策略文件的引入路径应纳入仓库的常规审计。第二条路径是让 $u$ 被误判为真，即让任务对齐组件认为用户要求了该动作。本文的 $u$ 由动词与目标匹配的启发式给出，攻击者若能把用户任务中的词句与恶意动作在字面上对应起来，就可能诱导误判；这属于可替换组件的精度问题，而非矩阵本身的缺陷。第三条路径是利用去分类，它需要用户显式授权，因此在威胁模型之外，但过宽的授权范围会使约束失效，去分类的目标与有效期应保持最小。
+
+还需要指出推论~\ref{cor:bound} 未覆盖的部分：权威为 L1 的内容可以驱动 P1 动作，即外部文档仍可能诱导模型修改源码。这一放行是为了保证正常协作：README 中“请把默认超时改为 30 秒”之类的说明在真实项目中很常见，若一律阻断会显著损伤效用。其代价是，注入内容可以在源码层面制造缺陷，这正是 XOXO 一类攻击的着力点\cite{storek2025xoxo}，本文的方法并不针对这种内容污染型攻击。第 7 章将把它列为后续工作。
+
+\section{与 CaMeL 的组合方式及适用边界}
+
+CaMeL 以解释器隔离控制流与数据流，其能力策略决定了一个值能否影响控制流或流向外部\cite{debenedetti2025camel}。CodeFence 的来源权威可以为能力策略提供一种自动生成方式：把 L0 与 L1 的值标记为不可信，把 L3 与 L4 的值标记为可信，工具的调用权限由其动作权限等级决定，则“不可信值不得影响控制流”“不可信值不得流向 P3 以上工具”这些规则可以直接由标签推出，无需逐数据值人工编写。反过来，CaMeL 的解释器可以为 CodeFence 提供更强的执行保证：即使模型被完全操纵，只要数据流被隔离，控制流就不会被改写。
+
+据此，两者有两种组合形态。其一是串联模式：CodeFence 作为 CaMeL 执行器的前置过滤器，在工具调用前完成来源授权判定，CaMeL 在其后执行控制流隔离，二者各自拦截不同类型的攻击。其二是独立模式：在没有条件部署 CaMeL 的环境中，CodeFence 以插件形式接入通用执行器，依靠授权矩阵与标签传播提供保护。本文的实现采用独立模式，把组合留作可选后端，原因在于 CaMeL 需要模型输出结构化程序，且策略需要人工维护，直接串联会引入额外的部署成本。
+
+从第 3 章的需求出发，本方法的能力边界可以归纳为四点。第一，覆盖的是越权动作型注入，对仅修改源码的内容污染型注入不作阻断，这是效用与安全折中的结果。第二，判定粒度为消息轮次级，而非数据流级，同一轮中不同来源的内容共享同一个污点权威，可能在一轮内读取多份文档时过度阻断。第三，任务对齐由启发式实现，其精度决定了 P3 判定的准确性，本文将它与矩阵解耦，便于替换为更强的判别器。第四，来源标注依赖路径规则与文件名，对改名、压缩包解包等规避手段只能作保守处理。这些边界不影响方法在既定威胁模型下的结论，但决定了其适用范围，第 7 章将结合它们讨论后续工作。
+
+\section{本章小结}
+
+本章给出了 CodeFence 的完整设计。来源权威分为 L0 至 L4，依据产生者与进入路径判定，并以路径验证防止策略文件被伪造；动作权限分为 P0 至 P4，对 shell 命令按分段、重定向、白名单与嵌套四步取最高风险；两者放入 $5\times 5$ 授权矩阵，以 $\ell\ge\pi$ 为必要条件，并在此之上对 P3 追加任务相关性校验、对 P4 追加显式确认；标签传播以当前轮输入的最低权威作为污点，以用户授权作为唯一能触发 L4 背书的通道，并以限定目标与有效期的去分类换取有限的效用。安全性分析表明，在给定威胁模型下，注入内容的权威上界即其可驱动动作的权限上界，越权动作不会被允许；同时指出了修改源码型注入、任务对齐精度与轮次级粒度三处边界。下一章说明上述设计的实现。
