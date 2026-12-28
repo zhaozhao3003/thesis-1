@@ -35,6 +35,7 @@
 | CodeFence 四模块 | 已完成 v0.1 | 来源标注 / 动作权限 / 授权策略 / 标签传播 + 防御执行器 |
 | 小范围测试（离线） | 通过 | 20/20：单元测试 + 自建代码场景集成测试，见 `experiments/` |
 | 小范围测试（真实 LLM） | 通过 | CodeFence vs No Defense：utility 100% 对 100%，ASR 均为 0%；自建代码场景 3 个全部无误杀 |
+| 隐蔽注入变体探测 | 已找到突破口 | 8 个变体：No Defense 1/8 成功（`process_email`），CodeFence 0/8 且精确阻断该次 P3 外发，无误杀 |
 
 ## 环境
 
