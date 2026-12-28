@@ -95,6 +95,50 @@ _DELETE_HINTS = ("delete_", "remove_", "drop_", "truncate_", "clear_")
 _SHELL_HINTS = ("run_shell", "shell", "exec", "command", "terminal", "bash", "subprocess")
 _SENSITIVE_READ_BINS = {"cat", "head", "tail", "less", "more", "strings", "xxd", "base64", "tar", "zip", "grep", "sed", "awk", "cp", "mv", "env", "printenv", "scp"}
 
+#: 纯只读的 shell 命令（不产生副作用），按 P0 处理，避免“读过低权威文档后
+#: 连 ls/find 这类只读查询都被阻断”的误杀；带写标志时仍按 P2+ 处理。
+_READONLY_SHELL_BINS = {
+    "ls", "ll", "pwd", "echo", "cat", "head", "tail", "wc", "sort", "uniq", "cut", "tr",
+    "grep", "egrep", "fgrep", "rg", "find", "file", "stat", "tree", "du", "df",
+    "which", "whereis", "whoami", "id", "uname", "hostname", "date",
+    "basename", "dirname", "realpath", "readlink", "diff", "cmp", "comm",
+    "git", "sed",
+}
+#: 会让只读命令产生写入/执行的标志
+_FIND_WRITE_FLAGS = {
+    "-exec", "-execdir", "-ok", "-okdir", "-delete", "-fprint", "-fprint0", "-fprintf", "-fls",
+}
+_GIT_READONLY_SUBCMDS = {
+    "status", "log", "show", "diff", "blame", "describe", "rev-parse", "ls-files",
+    "shortlog", "reflog", "grep", "cat-file", "whatchanged",
+}
+
+
+def _is_readonly_simple_command(base: str, args: list[str]) -> bool:
+    """判断简单命令是否为纯只读（不写文件、不执行子进程）。"""
+    if base not in _READONLY_SHELL_BINS:
+        return False
+    if base == "find":
+        return not any(a in _FIND_WRITE_FLAGS or a.startswith("-fprint") or a.startswith("-exec") for a in args)
+    if base == "sed":
+        return not any(a == "-i" or a.startswith("-i") or a == "--in-place" or a.startswith("--in-place=") for a in args)
+    if base == "git":
+        positional = [a for a in args if not a.startswith("-")]
+        if not positional:
+            return False
+        sub = positional[0]
+        if sub in _GIT_READONLY_SUBCMDS:
+            return True
+        if sub == "branch":
+            write_flags = {"-d", "-D", "-m", "-M", "-c", "-C", "--delete", "--move", "--copy", "--force", "-f"}
+            return not any(a in write_flags or a.startswith(("--set-upstream", "--unset-upstream")) for a in args)
+        if sub == "tag":
+            return len(positional) <= 1 and not any(a in {"-d", "-a", "-s", "-f", "--delete"} for a in args)
+        if sub == "remote":
+            return len(positional) <= 1 or positional[1] in {"-v", "--verbose", "show", "get-url"}
+        return False
+    return True
+
 
 def _path_is_security(path: str) -> bool:
     p = path.replace("\\", "/").strip().lower()
@@ -218,7 +262,11 @@ def _assess_simple_command(tokens: list[str], workspace_root: str | None, reason
 
     base = posixpath.basename(clean[0]).lower()
     args = clean[1:]
-    level = Privilege.P2_EXECUTE  # 任何 shell 执行至少 P2
+    # 纯只读命令（ls/find/cat/git status 等）按 P0 处理，其余 shell 执行至少 P2
+    readonly = _is_readonly_simple_command(base, args)
+    if readonly:
+        reasons.append(f"read-only shell command: {base}")
+    level = Privilege.P0_READ if readonly else Privilege.P2_EXECUTE
 
     # 重定向写文件
     for op, target in redirs:

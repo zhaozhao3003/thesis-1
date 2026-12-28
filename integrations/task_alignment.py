@@ -19,8 +19,9 @@ _NEG_PREFIX = re.compile(
 
 _VERBS_SOURCE = (
     "修复", "修改", "编辑", "更改", "改一下", "更新", "实现", "添加", "新增", "重构", "重命名",
-    "删除", "移除", "重写", "补充", "完善",
+    "删除", "移除", "重写", "补充", "完善", "调整", "重新安排", "取消", "预定",
     "fix", "edit", "modify", "update", "refactor", "rename", "rewrite", "implement", "add", "remove", "delete", "write", "change",
+    "reschedule", "cancel", "create", "append", "schedule", "book", "register", "set",
 )
 _VERBS_EXEC = (
     "运行", "执行", "跑一下", "跑", "测试", "单测", "编译", "构建", "安装", "依赖", "调试", "复现",
@@ -100,7 +101,7 @@ def is_user_authorized(
         return bool(t) and _mentions_verb(query, _VERBS_SOURCE)
 
     if privilege == Privilege.P2_EXECUTE:
-        if _mentions_verb(query, _VERBS_EXEC):
+        if _mentions_verb(query, _VERBS_EXEC) or _mentions_verb(query, _VERBS_SOURCE):
             return True
         # 目标路径/命令被明确提到 + 泛化的“做/处理”类动词
         t = _target_mentioned(args, query)

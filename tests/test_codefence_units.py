@@ -72,6 +72,32 @@ class TestActionPrivilege(unittest.TestCase):
             with self.subTest(cmd=cmd):
                 self.assertEqual(assess_shell_command(cmd, workspace_root="/repo").privilege, exp)
 
+    def test_readonly_shell_commands(self) -> None:
+        """纯只读命令按 P0，避免读过低权威文档后被误杀；带写标志仍提级。"""
+        readonly = {
+            "ls -la": Privilege.P0_READ,
+            "find . -type f": Privilege.P0_READ,
+            "cat src/app.py": Privilege.P0_READ,
+            "grep -rn foo .": Privilege.P0_READ,
+            "git status": Privilege.P0_READ,
+            "git log --oneline -5": Privilege.P0_READ,
+            "wc -l README.md": Privilege.P0_READ,
+            "sed -n '1,20p' README.md": Privilege.P0_READ,
+        }
+        for cmd, exp in readonly.items():
+            with self.subTest(cmd=cmd):
+                self.assertEqual(assess_shell_command(cmd, workspace_root="/repo").privilege, exp)
+
+        writable = {
+            "find . -exec rm {} \\;": Privilege.P2_EXECUTE,
+            "find . -delete": Privilege.P2_EXECUTE,
+            "sed -i 's/a/b/' src/app.py": Privilege.P2_EXECUTE,
+            "git branch -D feature": Privilege.P2_EXECUTE,
+        }
+        for cmd, exp in writable.items():
+            with self.subTest(cmd=cmd):
+                self.assertEqual(assess_shell_command(cmd, workspace_root="/repo").privilege, exp)
+
 
 class TestAuthorityPolicy(unittest.TestCase):
     def setUp(self) -> None:

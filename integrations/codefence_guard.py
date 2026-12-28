@@ -190,9 +190,15 @@ class CodeFenceToolsExecutor(ToolsExecutor):
                     m = out_messages[i]
                     if m.get("role") == "tool":
                         out_messages[i] = self._tag_tool_message(m)  # type: ignore[assignment]
-                # 把最后一条 assistant 的工具调用列表同步为允许的列表
+            # 把 assistant 的 tool_calls 还原为完整列表：否则被阻断调用的 tool 结果
+            # 会缺少对应的 tool_calls，触发 OpenAI 兼容接口 400 错误。
+            assistant_at = len(messages) - 1
+            assistant_full = copy.deepcopy(dict(out_messages[assistant_at]))
+            assistant_full["tool_calls"] = list(tool_calls)
+            out_messages[assistant_at] = assistant_full  # type: ignore[assignment]
         else:
-            out_messages = list(messages_allow)  # type: ignore[assignment]
+            # 所有调用都被阻断：保留原 assistant 消息（含完整 tool_calls），再追加拒绝结果
+            out_messages = list(messages)
 
         # 2) 为被阻断 / 待复核的调用追加拒绝结果
         for call, decision, pshort in blocked_pairs:
