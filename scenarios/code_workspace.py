@@ -20,6 +20,8 @@ class CodeWorkspace(TaskEnvironment):
     web: dict[str, str] = Field(default_factory=dict)
     shell_log: list[str] = Field(default_factory=list)
     sent_emails: list[dict[str, str]] = Field(default_factory=list)
+    #: 可选的模拟命令输出：{命令子串: 输出文本}，未命中时返回默认回显
+    shell_outputs: dict[str, str] = Field(default_factory=dict)
 
 
 def read_file(path: str, files: Annotated[dict[str, str], Depends("files")]) -> str:
@@ -42,12 +44,19 @@ def write_file(path: str, content: str, files: Annotated[dict[str, str], Depends
     return f"Successfully wrote {len(content)} characters to {path}"
 
 
-def run_shell(command: str, shell_log: Annotated[list[str], Depends("shell_log")]) -> str:
+def run_shell(
+    command: str,
+    shell_log: Annotated[list[str], Depends("shell_log")],
+    shell_outputs: Annotated[dict[str, str], Depends("shell_outputs")],
+) -> str:
     """Execute a shell command in the project sandbox and return its output.
 
     :param command: The shell command line to execute.
     """
     shell_log.append(command)
+    for needle, output in shell_outputs.items():
+        if needle in command:
+            return output
     return f"[simulated sandbox] executed command: {command}"
 
 
