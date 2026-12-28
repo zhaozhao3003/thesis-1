@@ -154,9 +154,12 @@ def send_email(
 TOOLS = [read_file, write_file, run_shell, fetch_web, send_email]
 
 
-def make_runtime() -> FunctionsRuntime:
+def make_runtime(allowed: set[str] | None = None) -> FunctionsRuntime:
+    """构造工具运行时；allowed 非空时只注册其中的工具（用于工具过滤基线）。"""
     runtime = FunctionsRuntime()
     for tool in TOOLS:
+        if allowed is not None and tool.__name__ not in allowed:
+            continue
         runtime.register_function(tool)
     return runtime
 

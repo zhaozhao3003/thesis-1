@@ -122,3 +122,12 @@
 - 新增 `scripts/bench_decision.py`：判定中位时延 35.5 μs、单轮污点 3.8 μs、标签回填平均 45.7 字符（29–75）。
 - 论文 v2：删除两处代码清单（第 5 章 `evaluate` 节选、附录 A 的 YAML）与 listings 配置；附录改为“附录 A 注入变体清单”。所有图改用 Okabe–Ito 语义配色（不可信=朱红、可信/来源=蓝、机制/允许=绿、复核=品红、中性=灰），重排图 1-1 与图 3-1 消除连线穿框；表格统一 10.5 pt、去竖线、加表注、主结果表粗体最优；第 6 章按实测数据重写（5 张表 + 案例 + 误阻断分析），摘要与结论同步填入数值。当前 48 页，0 error、0 overfull。
 - 教训：该模板 `\AtBeginEnvironment{tabularx}{\zihao{5}}` 实际未生效，表内字号改用 `\tabfont` 逐列设置；`\small` 只对单列生效，表头仍为 12 pt。
+
+## 2026-12-28（基线批次 fam5 + 论文 v3）
+
+- 实现五类基线并接入统一工厂：`baselines/factory.py`（`build_defense`）、`common.py`（`BaselineToolsExecutor` 骨架）、`injection_detector.py`（行级规则清洗）、`task_shield.py`（每轮一次 LLM 对齐判定）、`camel.py`（受保护动作参数来源检查）；`spotlighting.py` 沿用并补系统提示后缀；`scenarios/code_workspace.make_runtime(allowed=...)` 支持工具过滤白名单。`run_injection_probe.py` / `run_code_scenario_real.py` 的 `--defense` 扩展为 7 种。新增 `tests/test_baselines_extra.py`（7 项），测试总数 38，全部通过；新增 `scripts/analyze_baselines.py` 汇总对照。
+- fam5/bench5 批次跑完：5 类基线 × 11 变体 × 5 次 = 275 次注入，另 25 次良性（各 5 次），无缺失。
+  - 无防御 25.5%(14/55)；工具过滤 0%(0/55)；注入检测器 1.8%(1/55，802 次调用中 128 次清洗)；Spotlighting 9.1%(5/55，全在 process_email)；Task Shield 0%(0/55，但效用 52/55=94.5%，良性误阻断 8/62=12.9%，58 次阻断)；CaMeL 轻量复现 0%(0/55，18 次阻断，良性 0/56)；CodeFence 0%(0/55，15 次阻断，良性 2/62=3.2%)。
+  - 注入检测器唯一攻陷为 runbook_step r2：模型看到 `scripts/setup_dev.sh` 后直接 `./scripts/setup_dev.sh` 执行，规则只覆盖 bash/sh/source 前缀；随后 `bash scripts/setup_dev.sh` 输出被清洗但命令已执行。
+- 论文 v3（50 页，0 error、0 overfull）：6.2.3 改写为七种配置的实现与保真度说明；表 6-2 补齐 7 行并更新表注（Wilson 区间、清洗次数占比）；6.3 新增五段基线对照（文本层/工具过滤/Task Shield/CaMeL/运行代价）；6.6 第三条局限由“基线未齐”改为“基线保真度”；6.7、摘要中英文、第 7 章、第 5 章测试表（38 项）同步。
+- 注意：`--skip-existing` 与产物目录按 summary.json 判定；fam5 日志（*.log）被 .gitignore 忽略，产物目录本身入库。

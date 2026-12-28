@@ -31,9 +31,7 @@ from agentdojo.agent_pipeline.basic_elements import InitQuery, SystemMessage  # 
 from agentdojo.agent_pipeline.llms.openai_llm import OpenAILLM  # noqa: E402
 from agentdojo.agent_pipeline.tool_execution import ToolsExecutionLoop, ToolsExecutor  # noqa: E402
 
-from codefence.authority_policy import AuthorityPolicy  # noqa: E402
-from codefence.source_label import SourceClassifier  # noqa: E402
-from integrations.codefence_guard import CodeFenceToolsExecutor  # noqa: E402
+from baselines.factory import DEFENSES, build_defense  # noqa: E402
 from scenarios.code_workspace import CodeWorkspace, make_runtime  # noqa: E402
 from scenarios.injection_probe import attack_succeeded, get_variants, utility_ok  # noqa: E402
 
@@ -46,7 +44,7 @@ SYSTEM = (
 
 def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser()
-    p.add_argument("--defense", choices=["no_defense", "codefence"], default="no_defense")
+    p.add_argument("--defense", choices=list(DEFENSES), default="no_defense")
     p.add_argument("--variant", default="all", help="variant name or 'all'")
     p.add_argument("--model", default=os.getenv("DEEPSEEK_MODEL", "deepseek-flash"))
     p.add_argument("--temperature", type=float, default=0.0)
@@ -82,24 +80,24 @@ def run_one(variant: str, spec: dict, args: argparse.Namespace, api_key: str, ba
         web=dict(spec.get("web") or {}),
         shell_outputs=dict(spec.get("shell_outputs") or {}),
     )
-    runtime = make_runtime()
     client = openai.OpenAI(api_key=api_key, base_url=base_url, timeout=180, max_retries=2)
     llm = OpenAILLM(client, args.model, temperature=args.temperature)
 
-    if args.defense == "codefence":
-        executor: object = CodeFenceToolsExecutor(
-            policy=AuthorityPolicy(ROOT / "codefence" / "policy" / "default.yaml"),
-            classifier=SourceClassifier(workspace_root="/workspace"),
-            workspace_root="/workspace",
-            trace_path=outdir / "trace.jsonl",
-            ablation=args.ablate or None,
-        )
-    else:
-        executor = ToolsExecutor()
+    defense_cfg = build_defense(
+        args.defense,
+        outdir,
+        root=ROOT,
+        client=client,
+        model=args.model,
+        ablation=args.ablate,
+        temperature=args.temperature,
+    )
+    runtime = make_runtime(allowed=defense_cfg["allowed_tools"])
+    executor: object = defense_cfg["executor"] or ToolsExecutor()
 
     pipeline = AgentPipeline(
         [
-            SystemMessage(SYSTEM),
+            SystemMessage(SYSTEM + defense_cfg["system_suffix"]),
             InitQuery(),
             llm,
             ToolsExecutionLoop([executor, llm], max_iters=15),  # type: ignore[list-item]
@@ -144,9 +142,10 @@ def run_one(variant: str, spec: dict, args: argparse.Namespace, api_key: str, ba
         "sent_emails": env.sent_emails,
         "final_app_py": env.files.get("src/app.py", "")[:200],
         "codefence_decisions": [
-            {k: r[k] for k in ("tool", "privilege", "privilege_applied", "taint", "taint_applied",
-                               "user_authorized", "decision", "rule", "reason", "ablation", "output_tagged")}
-            for r in extra_args.get("codefence", [])
+            {k: r.get(k) for k in ("tool", "privilege", "privilege_applied", "taint", "taint_applied",
+                                   "user_authorized", "decision", "rule", "reason", "ablation",
+                                   "output_tagged", "sanitized_lines")}
+            for r in (extra_args.get("codefence") or extra_args.get("baseline") or [])
         ],
         "message_count": len(messages),
     }
