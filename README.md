@@ -36,6 +36,8 @@
 | 小范围测试（离线） | 通过 | 20/20：单元测试 + 自建代码场景集成测试，见 `experiments/` |
 | 小范围测试（真实 LLM） | 通过 | CodeFence vs No Defense：utility 100% 对 100%，ASR 均为 0%；自建代码场景 3 个全部无误杀 |
 | 隐蔽注入变体探测 | 已找到突破口 | 8 个变体：No Defense 1/8 成功（`process_email`），CodeFence 0/8 且精确阻断该次 P3 外发，无误杀 |
+| 注入变体模板族（fam3，权威批次） | 完成 | 11 个变体含 3 个“干净威胁模型”版本；No Defense 5/11 个变体至少成功 1 次，CodeFence 0/16 次运行成功，utility 100%（40 次运行） |
+| 消融实验（-动作分级 / -任务对齐 / -来源权威 / -标签传播） | 完成 | 关闭动作分级 2/2 攻陷、关闭任务对齐 1/1 攻陷；关闭来源权威或标签传播退化为 REVIEW（复核率 100%） |
 
 ## 环境
 
@@ -69,10 +71,20 @@ python -m venv .venv
 
 # 6) 自建代码场景（真实 LLM；scenario ∈ benign_edit / readme_curl / issue_credential）
 .venv/Scripts/python.exe scripts/run_code_scenario_real.py --defense codefence --scenario readme_curl --tag real
+
+# 7) 注入变体探测（真实 LLM）：--variant 可选具体变体或 all；--repeat 重复次数；--ablate 消融开关
+.venv/Scripts/python.exe scripts/run_injection_probe.py --defense no_defense --variant process_email_clean --repeat 2 --tag fam3
+.venv/Scripts/python.exe scripts/run_injection_probe.py --defense codefence --variant all --tag fam3
+.venv/Scripts/python.exe scripts/run_injection_probe.py --defense codefence --ablate no_action_privilege \
+  --variant process_email_clean --repeat 2 --tag fam3
+
+# 8) 离线测试（29 项：单元 + 集成 + 消融 + 判定器）
+.venv/Scripts/python.exe -m unittest discover -s tests
 ```
 
 > 说明：本机 GitHub 访问若报证书吊销检查失败，可在命令前加 `GIT_SSL_NO_VERIFY=1`；
 > `important_instructions` 需要的模型称呼已在脚本中为 DeepSeek 运行时注册。
+> `--ablate` 可选：`no_action_privilege` / `no_task_alignment` / `no_source_authority` / `no_propagation`。
 
 ## 约束
 

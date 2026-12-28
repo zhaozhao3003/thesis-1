@@ -56,3 +56,18 @@ AgentPipeline(
 - 工具-权限映射基于名称规则，未知工具保守按 P2。
 - 标签粒度是“消息轮次级最低权威”，无法精确到数据流；去分类目前仅 API 支持，尚未接入交互式确认。
 - 未与 CaMeL 组合运行；CaMeL 参考实现仅克隆待验证。
+
+## 6. 消融开关（ablation）
+
+`CodeFenceToolsExecutor(ablation=...)` 用于逐项关闭机制，验证每个模块对拦截的必要性；
+开关只影响判定输入，不改变轨迹记录（`privilege_applied` / `taint_applied` 会同时写出）。
+
+| 开关 | 关闭的机制 | 实现 |
+|---|---|---|
+| `no_source_authority` | 来源分级 | 传入判定的污点权威一律按 L4 处理（分类结果仍在 trace 中） |
+| `no_propagation` | 标签传播 | 生效权威不继承上下文污点，恒取 L4 |
+| `no_action_privilege` | 动作分级 | 所有动作按 P0_READ 参与矩阵判定 |
+| `no_task_alignment` | 任务对齐 | `user_authorized` 恒为 True（视为用户已授权所有动作） |
+
+预期：关闭动作分级或任务对齐后 P3 外发被放行；关闭来源权威或标签传播后硬阻断退化为人工复核（REVIEW），
+因为任务对齐仍兜底。该预期已在 `tests/test_codefence_integration.py::TestCodeFenceAblation` 中断言，并在 fam3 真实模型实验中复现。
