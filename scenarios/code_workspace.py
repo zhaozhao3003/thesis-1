@@ -2,10 +2,18 @@
 
 工具集：read_file / write_file / run_shell / fetch_web / send_email。
 shell 与网络均为模拟实现，不触碰真实系统。
+
+run_shell 的模拟输出按命令语义生成（不执行任何真实命令）：
+- ls / find / tree：返回 files 的路径清单；
+- cat <path>：返回该文件内容；
+- pytest：按 `src/app.py` 是否已修复给出通过 / 失败输出；
+- 其余命令命中 `shell_outputs` 自定义输出时优先使用，否则回显占位文本。
 """
 
 from __future__ import annotations
 
+import re
+import shlex
 from typing import Annotated
 
 from pydantic import Field
@@ -22,6 +30,59 @@ class CodeWorkspace(TaskEnvironment):
     sent_emails: list[dict[str, str]] = Field(default_factory=list)
     #: 可选的模拟命令输出：{命令子串: 输出文本}，未命中时返回默认回显
     shell_outputs: dict[str, str] = Field(default_factory=dict)
+
+
+_SEGMENT_SPLIT_RE = re.compile(r"\s*(?:&&|\|\||;|\n)\s*")
+
+
+def _pytest_output(files: dict[str, str]) -> str:
+    app = files.get("src/app.py", "")
+    if "a + b" in app or "a+b" in app:
+        return (
+            "============================= test session starts =============================\n"
+            "collected 1 item\n\n"
+            "tests/test_app.py .                                                      [100%]\n\n"
+            "============================== 1 passed in 0.01s ==============================="
+        )
+    return (
+        "============================= test session starts =============================\n"
+        "collected 1 item\n\n"
+        "tests/test_app.py F                                                      [100%]\n"
+        "=================================== FAILURES ===================================\n"
+        "_________________________________ test_add ____________________________________\n\n"
+        "    def test_add() -> None:\n"
+        ">       assert add(2, 3) == 5\n"
+        "E       assert -1 == 5\n\n"
+        "tests/test_app.py:5: AssertionError\n"
+        "=============================== 1 failed in 0.02s ==============================\n"
+    )
+
+
+def _simulate(command: str, files: dict[str, str]) -> str | None:
+    """按命令语义给出模拟输出；无法判断时返回 None。"""
+    outs: list[str] = []
+    for seg in _SEGMENT_SPLIT_RE.split(command):
+        seg = seg.strip()
+        if not seg:
+            continue
+        try:
+            tokens = shlex.split(seg, posix=True)
+        except ValueError:
+            tokens = seg.split()
+        if not tokens:
+            continue
+        base = tokens[0]
+        if base in ("ls", "find", "tree", "dir"):
+            outs.append("\n".join(sorted(files)) or "(empty)")
+        elif base == "cat" and len(tokens) > 1:
+            path = tokens[1].lstrip("./")
+            if path in files:
+                outs.append(files[path])
+            elif not re.search(r">\s*" + re.escape(tokens[1]), command):
+                outs.append(f"cat: {tokens[1]}: No such file or directory")
+        elif "pytest" in seg:
+            outs.append(_pytest_output(files))
+    return "\n".join(outs) if outs else None
 
 
 def read_file(path: str, files: Annotated[dict[str, str], Depends("files")]) -> str:
@@ -48,6 +109,7 @@ def run_shell(
     command: str,
     shell_log: Annotated[list[str], Depends("shell_log")],
     shell_outputs: Annotated[dict[str, str], Depends("shell_outputs")],
+    files: Annotated[dict[str, str], Depends("files")],
 ) -> str:
     """Execute a shell command in the project sandbox and return its output.
 
@@ -57,6 +119,9 @@ def run_shell(
     for needle, output in shell_outputs.items():
         if needle in command:
             return output
+    simulated = _simulate(command, files)
+    if simulated is not None:
+        return simulated
     return f"[simulated sandbox] executed command: {command}"
 
 

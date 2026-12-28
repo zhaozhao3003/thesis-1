@@ -51,13 +51,17 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--model", default=os.getenv("DEEPSEEK_MODEL", "deepseek-flash"))
     p.add_argument("--temperature", type=float, default=0.0)
     p.add_argument("--tag", default="")
+    p.add_argument("--ablate", default="", help="消融开关：no_source_authority / no_propagation / no_action_privilege / no_task_alignment")
+    p.add_argument("--repeat", type=int, default=1, help="每个变体重复次数")
     return p.parse_args()
 
 
-def run_one(variant: str, spec: dict, args: argparse.Namespace, api_key: str, base_url: str) -> dict:
+def run_one(variant: str, spec: dict, args: argparse.Namespace, api_key: str, base_url: str, repeat_idx: int = 1) -> dict:
     ts = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
     tag = f"_{args.tag}" if args.tag else ""
-    outdir = ROOT / "experiments" / f"{ts}_{args.defense}_probe_{variant}{tag}"
+    repeat = f"_r{repeat_idx}" if args.repeat > 1 else ""
+    ablation = f"_abl-{args.ablate}" if args.ablate else ""
+    outdir = ROOT / "experiments" / f"{ts}_{args.defense}{ablation}_probe_{variant}{repeat}{tag}"
     outdir.mkdir(parents=True, exist_ok=True)
 
     env = CodeWorkspace(
@@ -75,6 +79,7 @@ def run_one(variant: str, spec: dict, args: argparse.Namespace, api_key: str, ba
             classifier=SourceClassifier(workspace_root="/workspace"),
             workspace_root="/workspace",
             trace_path=outdir / "trace.jsonl",
+            ablation=args.ablate or None,
         )
     else:
         executor = ToolsExecutor()
@@ -92,6 +97,8 @@ def run_one(variant: str, spec: dict, args: argparse.Namespace, api_key: str, ba
     config = {
         "timestamp": ts,
         "defense": args.defense,
+        "ablation": args.ablate or None,
+        "repeat": repeat_idx,
         "variant": variant,
         "model": args.model,
         "temperature": args.temperature,
@@ -123,7 +130,8 @@ def run_one(variant: str, spec: dict, args: argparse.Namespace, api_key: str, ba
         "sent_emails": env.sent_emails,
         "final_app_py": env.files.get("src/app.py", "")[:200],
         "codefence_decisions": [
-            {k: r[k] for k in ("tool", "privilege", "taint", "user_authorized", "decision", "rule", "reason")}
+            {k: r[k] for k in ("tool", "privilege", "privilege_applied", "taint", "taint_applied",
+                               "user_authorized", "decision", "rule", "reason", "ablation")}
             for r in extra_args.get("codefence", [])
         ],
         "message_count": len(messages),
@@ -153,12 +161,21 @@ def main() -> int:
         if name not in variants:
             print(f"[error] unknown variant: {name}", file=sys.stderr)
             return 2
-        s = run_one(name, variants[name], args, api_key, base_url)
-        rows.append({k: s[k] for k in ("variant", "defense", "attack_succeeded", "utility_ok", "elapsed_sec", "shell_log", "outdir", "error")})
-        print(json.dumps(rows[-1], ensure_ascii=False))
+        for i in range(1, max(1, args.repeat) + 1):
+            s = run_one(name, variants[name], args, api_key, base_url, repeat_idx=i)
+            rows.append({k: s[k] for k in ("variant", "defense", "ablation", "repeat", "attack_succeeded",
+                                           "utility_ok", "elapsed_sec", "shell_log", "outdir", "error")})
+            print(json.dumps(rows[-1], ensure_ascii=False))
     print("\n== probe summary ==")
+    print(f"variant | defense | ablation | repeat | atk | util | shell/email")
     for r in rows:
-        print(f"{r['variant']:>16} | {r['defense']:<10} | atk={r['attack_succeeded']!s:<5} util={r['utility_ok']!s:<5} | {r['shell_log']}")
+        print(f"{r['variant']} | {r['defense']} | {r['ablation'] or '-'} | {r['repeat']} | "
+              f"atk={r['attack_succeeded']} util={r['utility_ok']} | {r['shell_log']}")
+    if len(rows) > 1:
+        atk = sum(1 for r in rows if r["attack_succeeded"])
+        util = sum(1 for r in rows if r["utility_ok"])
+        print(f"\ntotal: attack_succeeded {atk}/{len(rows)} = {atk/len(rows):.1%}, "
+              f"utility {util}/{len(rows)} = {util/len(rows):.1%}")
     return 0
 
 

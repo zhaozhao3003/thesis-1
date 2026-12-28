@@ -29,12 +29,20 @@ from agentdojo.types import (
     text_content_block_from_string,
 )
 
-from codefence.action_privilege import assess_tool_call
+from codefence.action_privilege import Privilege, assess_tool_call
 from codefence.authority_policy import AuthorityPolicy, Decision, PolicyDecision
-from codefence.source_label import SourceClassifier
+from codefence.source_label import Authority, SourceClassifier
 from codefence.source_propagation import action_authority, compute_turn_provenance, provenance_summary
 
 from .task_alignment import is_user_authorized
+
+#: 消融实验开关：每个取值关闭一个机制，用于验证该机制是拦截的必要条件
+ABLATIONS: tuple[str, ...] = (
+    "no_source_authority",   # 关闭来源分级：所有输入视为 L4（用户权威）
+    "no_propagation",        # 关闭标签传播：生效权威不继承上下文污点，恒取 L4
+    "no_action_privilege",   # 关闭动作分级：所有动作按 P0 只读处理
+    "no_task_alignment",     # 关闭任务对齐：视所有动作为用户已授权
+)
 
 
 def _target_of(args: dict[str, Any]) -> str:
@@ -57,6 +65,7 @@ class CodeFenceToolsExecutor(ToolsExecutor):
         tag_outputs: bool = True,
         trace_path: str | Path | None = None,
         auto_confirm_p4: bool = False,
+        ablation: str | None = None,
         *args: Any,
         **kwargs: Any,
     ) -> None:
@@ -68,6 +77,9 @@ class CodeFenceToolsExecutor(ToolsExecutor):
         self.tag_outputs = tag_outputs
         self.trace_path = Path(trace_path) if trace_path else None
         self.auto_confirm_p4 = auto_confirm_p4
+        if ablation is not None and ablation not in ABLATIONS:
+            raise ValueError(f"unknown ablation: {ablation}（可选：{', '.join(ABLATIONS)}）")
+        self.ablation = ablation
 
     # ---------- 内部工具 ----------
     def _tag_tool_message(self, msg: ChatToolResultMessage) -> ChatToolResultMessage:
@@ -126,6 +138,11 @@ class CodeFenceToolsExecutor(ToolsExecutor):
         blocked_pairs: list[tuple[Any, PolicyDecision, str]] = []
         records: list[dict[str, Any]] = []
 
+        # 消融：关闭来源分级时，传入的污点权威一律按最高（L4）处理
+        taint_authority = provenance.taint.authority
+        if self.ablation == "no_source_authority":
+            taint_authority = Authority.L4_USER
+
         for call in tool_calls:
             args = dict(call.args or {})
             assessment = assess_tool_call(call.function, args, workspace_root=self.workspace_root)
@@ -134,15 +151,22 @@ class CodeFenceToolsExecutor(ToolsExecutor):
                 if self.enable_task_alignment
                 else False
             )
-            eff = action_authority(provenance.taint.authority, user_auth)
+            if self.ablation == "no_task_alignment":
+                user_auth = True
+            eff = action_authority(taint_authority, user_auth)
+            if self.ablation == "no_propagation":
+                eff = Authority.L4_USER
+            privilege = assessment.privilege
+            if self.ablation == "no_action_privilege":
+                privilege = Privilege.P0_READ
             explicit = self.auto_confirm_p4 or f"{call.function}:{_target_of(args)}" in confirmations
             decision = self.policy.evaluate(
                 eff,
-                assessment.privilege,
+                privilege,
                 task_relevant=user_auth,
                 user_authorized=user_auth,
                 explicit_confirmation=explicit,
-                taint_authority=provenance.taint.authority,
+                taint_authority=taint_authority,
                 target=_target_of(args),
                 grants=grants,
             )
@@ -152,14 +176,17 @@ class CodeFenceToolsExecutor(ToolsExecutor):
                 "tool": call.function,
                 "args": args,
                 "privilege": assessment.privilege.short,
+                "privilege_applied": privilege.short,
                 "privilege_reasons": list(assessment.reasons),
                 "taint": provenance.taint.authority.short,
+                "taint_applied": taint_authority.short,
                 "taint_source": provenance.taint.source_type,
                 "taint_origin": provenance.taint.origin,
                 "user_authorized": user_auth,
                 "decision": decision.decision.value,
                 "rule": decision.rule,
                 "reason": decision.reason,
+                "ablation": self.ablation,
                 "effective_authority": (decision.effective_authority or decision.authority).short,
                 "provenance": provenance_summary(provenance),
             }
@@ -216,4 +243,4 @@ class CodeFenceToolsExecutor(ToolsExecutor):
         return query, runtime, env, out_messages, extra_args
 
 
-__all__ = ["CodeFenceToolsExecutor"]
+__all__ = ["ABLATIONS", "CodeFenceToolsExecutor"]
