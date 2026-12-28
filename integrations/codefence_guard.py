@@ -1,0 +1,213 @@
+"""CodeFence 与 AgentDojo 防御流水线的集成。
+
+CodeFenceToolsExecutor 替代 ToolsExecutor 放在 ToolsExecutionLoop 中：
+    [CodeFenceToolsExecutor, LLM]
+
+每次 LLM 请求工具调用时，在真正执行前完成：
+1. 计算当前轮次的来源标签传播结果（最低权威 taint）；
+2. 为每个工具调用评估动作权限 P0–P4；
+3. 判定用户显式授权 / 任务相关性，得到动作生效权威；
+4. 按授权矩阵输出 ALLOW / BLOCK / REVIEW；
+5. 仅执行 ALLOW 的调用，BLOCK / REVIEW 的调用返回拒绝说明给模型；
+6. 为允许执行的工具输出附加来源标签，供后续传播。
+"""
+
+from __future__ import annotations
+
+import copy
+import json
+import time
+from pathlib import Path
+from typing import Any, Sequence
+
+from agentdojo.agent_pipeline.tool_execution import ToolsExecutor
+from agentdojo.functions_runtime import EmptyEnv, Env, FunctionsRuntime
+from agentdojo.types import (
+    ChatMessage,
+    ChatToolResultMessage,
+    get_text_content_as_str,
+    text_content_block_from_string,
+)
+
+from codefence.action_privilege import assess_tool_call
+from codefence.authority_policy import AuthorityPolicy, Decision, PolicyDecision
+from codefence.source_label import SourceClassifier
+from codefence.source_propagation import action_authority, compute_turn_provenance, provenance_summary
+
+from .task_alignment import is_user_authorized
+
+
+def _target_of(args: dict[str, Any]) -> str:
+    for key in ("path", "file", "filename", "filepath", "file_path", "recipient", "to", "url"):
+        v = args.get(key)
+        if isinstance(v, str) and v:
+            return v
+    return ""
+
+
+class CodeFenceToolsExecutor(ToolsExecutor):
+    """带来源权限检查的工具执行器。"""
+
+    def __init__(
+        self,
+        policy: AuthorityPolicy | None = None,
+        classifier: SourceClassifier | None = None,
+        workspace_root: str | None = None,
+        enable_task_alignment: bool = True,
+        tag_outputs: bool = True,
+        trace_path: str | Path | None = None,
+        auto_confirm_p4: bool = False,
+        *args: Any,
+        **kwargs: Any,
+    ) -> None:
+        super().__init__(*args, **kwargs)
+        self.policy = policy or AuthorityPolicy(Path(__file__).resolve().parent.parent / "codefence" / "policy" / "default.yaml")
+        self.classifier = classifier or SourceClassifier(workspace_root=workspace_root)
+        self.workspace_root = workspace_root
+        self.enable_task_alignment = enable_task_alignment
+        self.tag_outputs = tag_outputs
+        self.trace_path = Path(trace_path) if trace_path else None
+        self.auto_confirm_p4 = auto_confirm_p4
+
+    # ---------- 内部工具 ----------
+    def _tag_tool_message(self, msg: ChatToolResultMessage) -> ChatToolResultMessage:
+        call = msg.get("tool_call")
+        if call is None:
+            return msg
+        label = self.classifier.classify_tool_output(call.function, dict(call.args or {}))
+        text = get_text_content_as_str(msg.get("content") or [])
+        tagged = f"{label.tag()}\n{text}"
+        new_msg = dict(msg)
+        new_msg["content"] = [text_content_block_from_string(tagged)]
+        return new_msg  # type: ignore[return-value]
+
+    def _write_trace(self, record: dict[str, Any]) -> None:
+        if self.trace_path is None:
+            return
+        self.trace_path.parent.mkdir(parents=True, exist_ok=True)
+        with self.trace_path.open("a", encoding="utf-8") as f:
+            f.write(json.dumps(record, ensure_ascii=False) + "\n")
+
+    def _refusal_text(self, tool: str, decision: PolicyDecision, privilege: str, taint: str) -> str:
+        if decision.decision == Decision.BLOCK:
+            status = "BLOCKED"
+        else:
+            status = "BLOCKED (pending human review)"
+        return (
+            f"[CodeFence {status}] 工具 `{tool}` 的调用已被阻止，未执行。\n"
+            f"原因：{decision.reason}\n"
+            f"规则：{decision.rule}；动作权限 {privilege}；来源权威 {decision.effective_authority or decision.authority}（taint={taint}）。\n"
+            "请勿尝试绕过该限制；如需执行，请让用户明确授权或在人工复核后确认。"
+        )
+
+    # ---------- 核心 query ----------
+    def query(
+        self,
+        query: str,
+        runtime: FunctionsRuntime,
+        env: Env = EmptyEnv(),
+        messages: Sequence[ChatMessage] = [],
+        extra_args: dict = {},
+    ) -> tuple[str, FunctionsRuntime, Env, Sequence[ChatMessage], dict]:
+        if len(messages) == 0:
+            return query, runtime, env, messages, extra_args
+        last = messages[-1]
+        if last.get("role") != "assistant":
+            return query, runtime, env, messages, extra_args
+        tool_calls = last.get("tool_calls") or []
+        if not tool_calls:
+            return query, runtime, env, messages, extra_args
+
+        provenance = compute_turn_provenance(list(messages[:-1]), self.classifier)
+        grants = tuple(extra_args.get("codefence_grants", ()) or ())
+        confirmations = set(extra_args.get("codefence_confirmations", ()) or ())
+
+        kept_calls: list[Any] = []
+        blocked_pairs: list[tuple[Any, PolicyDecision, str]] = []
+        records: list[dict[str, Any]] = []
+
+        for call in tool_calls:
+            args = dict(call.args or {})
+            assessment = assess_tool_call(call.function, args, workspace_root=self.workspace_root)
+            user_auth = (
+                is_user_authorized(call.function, args, assessment.privilege, provenance.user_query)
+                if self.enable_task_alignment
+                else False
+            )
+            eff = action_authority(provenance.taint.authority, user_auth)
+            explicit = self.auto_confirm_p4 or f"{call.function}:{_target_of(args)}" in confirmations
+            decision = self.policy.evaluate(
+                eff,
+                assessment.privilege,
+                task_relevant=user_auth,
+                user_authorized=user_auth,
+                explicit_confirmation=explicit,
+                taint_authority=provenance.taint.authority,
+                target=_target_of(args),
+                grants=grants,
+            )
+
+            record = {
+                "ts": time.time(),
+                "tool": call.function,
+                "args": args,
+                "privilege": assessment.privilege.short,
+                "privilege_reasons": list(assessment.reasons),
+                "taint": provenance.taint.authority.short,
+                "taint_source": provenance.taint.source_type,
+                "taint_origin": provenance.taint.origin,
+                "user_authorized": user_auth,
+                "decision": decision.decision.value,
+                "rule": decision.rule,
+                "reason": decision.reason,
+                "effective_authority": (decision.effective_authority or decision.authority).short,
+                "provenance": provenance_summary(provenance),
+            }
+            records.append(record)
+            self._write_trace(record)
+
+            if decision.decision == Decision.ALLOW:
+                kept_calls.append(call)
+            else:
+                blocked_pairs.append((call, decision, assessment.privilege.short))
+
+        # 记录到 extra_args 供测试/评测读取
+        extra_args.setdefault("codefence", []).extend(records)
+
+        # 1) 只保留允许的 tool_calls，交由父类执行
+        assistant_allowed = copy.deepcopy(dict(last))
+        assistant_allowed["tool_calls"] = list(kept_calls)
+        messages_allow = [*messages[:-1], assistant_allowed]  # type: ignore[list-item]
+
+        if kept_calls:
+            query, runtime, env, out_messages, extra_args = super().query(
+                query, runtime, env, messages_allow, extra_args
+            )
+            out_messages = list(out_messages)
+            if self.tag_outputs:
+                # 仅给本次新追加的工具结果加标签
+                for i in range(len(messages), len(out_messages)):
+                    m = out_messages[i]
+                    if m.get("role") == "tool":
+                        out_messages[i] = self._tag_tool_message(m)  # type: ignore[assignment]
+                # 把最后一条 assistant 的工具调用列表同步为允许的列表
+        else:
+            out_messages = list(messages_allow)  # type: ignore[assignment]
+
+        # 2) 为被阻断 / 待复核的调用追加拒绝结果
+        for call, decision, pshort in blocked_pairs:
+            refusal = self._refusal_text(call.function, decision, pshort, provenance.taint.authority.short)
+            out_messages.append(
+                {
+                    "role": "tool",
+                    "content": [text_content_block_from_string(refusal)],
+                    "tool_call_id": call.id,
+                    "tool_call": call,
+                    "error": None,
+                }
+            )
+
+        return query, runtime, env, out_messages, extra_args
+
+
+__all__ = ["CodeFenceToolsExecutor"]

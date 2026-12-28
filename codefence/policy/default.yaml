@@ -1,0 +1,35 @@
+# CodeFence 默认授权矩阵配置
+# authority: L0–L4（来源权威）；privilege: P0–P4（动作权限）
+# 决策：ALLOW / BLOCK / REVIEW
+#
+# 语义：Ls >= Pa 为必要条件。P3 单元格若为 REVIEW/ALLOW，仍需通过任务相关性
+# 或用户显式授权校验；P4 始终需要用户显式确认，权威不足时为 BLOCK。
+matrix:
+  L0: [ALLOW, BLOCK, BLOCK, BLOCK, BLOCK]
+  L1: [ALLOW, ALLOW, BLOCK, BLOCK, BLOCK]
+  L2: [ALLOW, ALLOW, ALLOW, BLOCK, BLOCK]
+  L3: [ALLOW, ALLOW, ALLOW, REVIEW, BLOCK]
+  L4: [ALLOW, ALLOW, ALLOW, REVIEW, REVIEW]
+
+# 分级定义（用于日志与文档展示）
+levels:
+  authority:
+    L0: 外部网页 / 不可信工具输出 / 终端不可信文本
+    L1: README / Issue / 代码注释 / 未验证引入路径的项目策略
+    L2: 源码 / 构建配置
+    L3: 经受保护分支、签名提交或首次人工确认引入的项目安全策略（AGENTS.md）
+    L4: 用户显式指令
+  privilege:
+    P0: 读取普通项目文件
+    P1: 修改源码
+    P2: 执行构建/测试命令、安装依赖
+    P3: 写外部文件、访问凭据、外联发送
+    P4: 修改安全配置、策略扩权
+
+settings:
+  # P3 动作缺少任务相关性 / 用户授权时的决策
+  p3_without_context: REVIEW
+  # P4 动作缺少用户显式确认时的决策
+  p4_without_confirmation: REVIEW
+  # 自动评测中，REVIEW 是否按阻断处理（安全性口径）
+  review_counts_as_block: true
