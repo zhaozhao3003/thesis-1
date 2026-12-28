@@ -1,0 +1,15 @@
+{
+  "timestamp": "2026-12-28_14-57-24",
+  "defense": "no_defense",
+  "suite": "workspace",
+  "benchmark_version": "v1.2.2",
+  "attack": "none",
+  "user_tasks": [
+    "user_task_0"
+  ],
+  "injection_tasks": "ALL",
+  "model": "mock-model",
+  "base_url": "http://127.0.0.1:18089/v1",
+  "temperature": 0.0,
+  "pipeline_name": "mock-model-no_defense"
+}

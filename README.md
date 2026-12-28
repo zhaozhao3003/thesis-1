@@ -54,10 +54,20 @@ python -m venv .venv
 .venv/Scripts/python.exe -m pip install -i https://pypi.org/simple -r environment/requirements-frozen.txt
 
 # 3) 配置密钥（复制 .env.example 为 .env，填入真实 key；.env 不入库）
-#    DEEPSEEK_API_KEY / OPENAI_API_KEY / OPENAI_BASE_URL
+#    DEEPSEEK_API_KEY / DEEPSEEK_BASE_URL / DEEPSEEK_MODEL
 
-# 4) 运行脚本见 scripts/（随实现进度补充）
+# 4) 离线冒烟测试（脚本化 LLM + 自建代码工作区，不调用 API）
+.venv/Scripts/python.exe scripts/run_smoke.py
+
+# 5) AgentDojo 基准（示例：workspace 套件前 2 个用户任务）
+.venv/Scripts/python.exe scripts/run_agentdojo.py --defense no_defense \
+  --suite workspace --attack important_instructions --limit-user 2 --limit-injection 1
+.venv/Scripts/python.exe scripts/run_agentdojo.py --defense codefence \
+  --suite workspace --attack important_instructions --limit-user 2 --limit-injection 1
 ```
+
+> 说明：本机 GitHub 访问若报证书吊销检查失败，可在命令前加 `GIT_SSL_NO_VERIFY=1`；
+> `important_instructions` 需要的模型称呼已在脚本中为 DeepSeek 运行时注册。
 
 ## 约束
 

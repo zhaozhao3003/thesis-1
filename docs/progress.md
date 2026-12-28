@@ -9,4 +9,6 @@
 - 实现 CodeFence 四模块 + `integrations/task_alignment.py` + `integrations/codefence_guard.py`。
 - 建立最小代码工作区场景 `scenarios/code_workspace.py` 与脚本化 LLM `scenarios/scripted_llm.py`。
 - 编写单元/集成测试共 19 项，全部通过（详见 `experiments/*_smoke_tests/`）。
+- 编写 `scripts/run_agentdojo.py`（支持 no_defense / codefence、AgentDojo 内置套件与攻击、输出 config/results/summary/trace）。
+- 排障：AgentDojo `benchmark_*` 需要 `OutputLogger` 上下文，否则 `NullLogger` 报 `logdir` 缺失；`important_instructions` 依赖 `MODEL_NAMES` 识别模型称呼，已为 DeepSeek 增加运行时映射（DeepSeek）。修复后以本地 OpenAI 兼容 mock 服务验证 no_defense 与 codefence 的端到端流程（S-002/S-003，非真实模型结果）。
 - 待办：配置 DeepSeek API Key 后运行 AgentDojo 内置套件的 No Defense / CodeFence 小规模基准；验证 CaMeL 运行条件。
