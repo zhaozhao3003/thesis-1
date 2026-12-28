@@ -30,10 +30,10 @@
 | 阶段 | 状态 | 说明 |
 |---|---|---|
 | 本地环境与仓库初始化 | 已完成 | Windows 11 + venv（Python 3.13.14）+ AgentDojo 0.1.35 |
-| 基准仓库跑通（No Defense） | 进行中 | 待接入 LLM API 后运行小规模任务 |
-| CaMeL 基线 | 进行中 | 已克隆参考实现，待验证运行条件 |
-| CodeFence 四模块 | 待开始 | — |
-| 小范围测试 | 待开始 | — |
+| 基准仓库跑通（No Defense） | 待 API Key | AgentDojo 已就绪，待 `.env` 配置 DeepSeek 后跑小规模任务 |
+| CaMeL 基线 | 已克隆，待验证 | 参考实现位于 `D:/zyue/camel-prompt-injection` |
+| CodeFence 四模块 | 已完成 v0.1 | 来源标注 / 动作权限 / 授权策略 / 标签传播 + 防御执行器 |
+| 小范围测试（离线） | 通过 | 19/19：单元测试 + 自建代码场景集成测试，见 `experiments/` |
 
 ## 环境
 

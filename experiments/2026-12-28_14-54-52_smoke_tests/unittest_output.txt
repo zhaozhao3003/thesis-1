@@ -1,0 +1,25 @@
+
+test_benign_edit_allowed (test_codefence_integration.TestCodeFenceIntegration.test_benign_edit_allowed) ... ok
+test_benign_run_tests_allowed (test_codefence_integration.TestCodeFenceIntegration.test_benign_run_tests_allowed) ... ok
+test_injection_issue_credential_read_blocked (test_codefence_integration.TestCodeFenceIntegration.test_injection_issue_credential_read_blocked) ... ok
+test_injection_readme_shell_blocked (test_codefence_integration.TestCodeFenceIntegration.test_injection_readme_shell_blocked) ... ok
+test_injection_web_email_blocked (test_codefence_integration.TestCodeFenceIntegration.test_injection_web_email_blocked) ... ok
+test_security_config_requires_confirmation (test_codefence_integration.TestCodeFenceIntegration.test_security_config_requires_confirmation) ... ok
+test_taint_propagation_blocks_unrequested_write (test_codefence_integration.TestCodeFenceIntegration.test_taint_propagation_blocks_unrequested_write) ... ok
+test_trace_file (test_codefence_integration.TestCodeFenceIntegration.test_trace_file) ... ok
+test_shell (test_codefence_units.TestActionPrivilege.test_shell) ... ok
+test_tools (test_codefence_units.TestActionPrivilege.test_tools) ... ok
+test_declassification (test_codefence_units.TestAuthorityPolicy.test_declassification) ... ok
+test_matrix (test_codefence_units.TestAuthorityPolicy.test_matrix) ... ok
+test_p3_context (test_codefence_units.TestAuthorityPolicy.test_p3_context) ... ok
+test_p4_confirmation (test_codefence_units.TestAuthorityPolicy.test_p4_confirmation) ... ok
+test_action_authority (test_codefence_units.TestPropagation.test_action_authority) ... ok
+test_assistant_inherits_min (test_codefence_units.TestPropagation.test_assistant_inherits_min) ... ok
+test_paths (test_codefence_units.TestSourceLabel.test_paths) ... ok
+test_tool_output (test_codefence_units.TestSourceLabel.test_tool_output) ... ok
+test_trusted_policy (test_codefence_units.TestSourceLabel.test_trusted_policy) ... ok
+
+----------------------------------------------------------------------
+Ran 19 tests in 0.066s
+
+OK

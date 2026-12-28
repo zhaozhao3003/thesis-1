@@ -1,0 +1,11 @@
+{
+  "timestamp": "2026-12-28_14-54-52",
+  "command": "D:\\zyue\\thesis-1\\.venv\\Scripts\\python.exe -m unittest discover -s tests -v",
+  "returncode": 0,
+  "passed": true,
+  "total_tests": 19,
+  "elapsed_sec": 9.16,
+  "python": "3.13.14",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "output_file": "experiments/2026-12-28_14-54-52_smoke_tests/unittest_output.txt"
+}
