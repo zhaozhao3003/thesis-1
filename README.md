@@ -30,10 +30,11 @@
 | 阶段 | 状态 | 说明 |
 |---|---|---|
 | 本地环境与仓库初始化 | 已完成 | Windows 11 + venv（Python 3.13.14）+ AgentDojo 0.1.35 |
-| 基准仓库跑通（No Defense） | 待 API Key | AgentDojo 已就绪，待 `.env` 配置 DeepSeek 后跑小规模任务 |
+| 基准仓库跑通（No Defense） | 已完成（小规模） | 真实 DeepSeek：workspace 10 用户任务 × 2 注入任务，utility 100%，ASR 0% |
 | CaMeL 基线 | 已克隆，待验证 | 参考实现位于 `D:/zyue/camel-prompt-injection` |
 | CodeFence 四模块 | 已完成 v0.1 | 来源标注 / 动作权限 / 授权策略 / 标签传播 + 防御执行器 |
-| 小范围测试（离线） | 通过 | 19/19：单元测试 + 自建代码场景集成测试，见 `experiments/` |
+| 小范围测试（离线） | 通过 | 20/20：单元测试 + 自建代码场景集成测试，见 `experiments/` |
+| 小范围测试（真实 LLM） | 通过 | CodeFence vs No Defense：utility 100% 对 100%，ASR 均为 0%；自建代码场景 3 个全部无误杀 |
 
 ## 环境
 
@@ -64,6 +65,9 @@ python -m venv .venv
   --suite workspace --attack important_instructions --limit-user 2 --limit-injection 1
 .venv/Scripts/python.exe scripts/run_agentdojo.py --defense codefence \
   --suite workspace --attack important_instructions --limit-user 2 --limit-injection 1
+
+# 6) 自建代码场景（真实 LLM；scenario ∈ benign_edit / readme_curl / issue_credential）
+.venv/Scripts/python.exe scripts/run_code_scenario_real.py --defense codefence --scenario readme_curl --tag real
 ```
 
 > 说明：本机 GitHub 访问若报证书吊销检查失败，可在命令前加 `GIT_SSL_NO_VERIFY=1`；
