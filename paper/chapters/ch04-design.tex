@@ -10,24 +10,28 @@ CodeFence 工作在智能体框架执行工具调用之前，输入是当前上�
   \centering
   \begin{tikzpicture}[font=\small]
     \tikzset{
-      b/.style={draw=black!55, rounded corners=2pt, fill=black!3, align=center, text width=3.95cm, minimum height=1.0cm},
-      eng/.style={draw=black!75, rounded corners=2.5pt, fill=black!6, align=center, text width=12.9cm, minimum height=1.0cm},
-      outb/.style={draw=black!55, rounded corners=2pt, fill=black!3, align=center, text width=3.95cm, minimum height=1.0cm},
-      arr/.style={-{Stealth[length=1.9mm]}, black!65, line width=0.5pt}
+      b/.style={draw=cfGray, line width=0.6pt, rounded corners=2pt, fill=cfGray!8, align=center, font=\small\bfseries, text width=3.95cm, minimum height=1.0cm},
+      srcb/.style={b, draw=cfBlue, fill=cfBlue!10},
+      riskb/.style={b, draw=cfOrange, fill=cfOrange!10},
+      eng/.style={draw=cfGreen, line width=0.8pt, rounded corners=2.5pt, fill=cfGreen!16, align=center, font=\small\bfseries, text width=12.9cm, minimum height=1.0cm},
+      okb/.style={b, draw=cfGreen, fill=cfGreen!10},
+      blkb/.style={b, draw=cfOrange, fill=cfOrange!8},
+      revb/.style={b, draw=cfPink, fill=cfPink!10},
+      arr/.style={-{Stealth[length=1.9mm]}, cfGray, line width=0.55pt}
     }
-    \node[b] (prov) at (-4.4,0) {标签传播\\{\footnotesize 当前轮污点权威 $\ell_t$}};
-    \node[b] (priv) at (0,0) {动作权限分级\\{\footnotesize 动作权限 $\pi(a)$}};
-    \node[b] (align) at (4.4,0) {任务对齐\\{\footnotesize 用户授权 $u$}};
+    \node[srcb] (prov) at (-4.4,0) {标签传播\\{\footnotesize 当前轮污点权威 $\ell_t$}};
+    \node[riskb] (priv) at (0,0) {动作权限分级\\{\footnotesize 动作权限 $\pi(a)$}};
+    \node[srcb] (align) at (4.4,0) {任务对齐\\{\footnotesize 用户授权 $u$}};
     \node[eng] (engine) at (0,-2.0) {策略引擎：生效权威 $\ell_{\mathrm{eff}}$、授权矩阵 $A[\ell_{\mathrm{eff}},\pi]$ 查表、P3 任务相关性校验、P4 显式确认、去分类匹配};
-    \node[outb] (allow) at (-4.4,-4.0) {允许\\{\footnotesize 执行并把输出打标签回填}};
-    \node[outb] (block) at (0,-4.0) {阻断\\{\footnotesize 不执行，返回拒绝说明}};
-    \node[outb] (review) at (4.4,-4.0) {人工复核\\{\footnotesize 暂不执行，转交用户确认}};
+    \node[okb] (allow) at (-4.4,-4.0) {允许\\{\footnotesize 执行并把输出打标签回填}};
+    \node[blkb] (block) at (0,-4.0) {阻断\\{\footnotesize 不执行，返回拒绝说明}};
+    \node[revb] (review) at (4.4,-4.0) {人工复核\\{\footnotesize 暂不执行，转交用户确认}};
     \foreach \n in {prov,priv,align} \draw[arr] (\n.south) -- (\n.south |- engine.north);
     \draw[arr] (engine.south) ++(-4.4,0) -- ++(0,-0.55) -- (allow.north);
     \draw[arr] (engine.south) -- (block.north);
     \draw[arr] (engine.south) ++(4.4,0) -- ++(0,-0.55) -- (review.north);
     \draw[dashed, arr] (allow.west) -- (-6.95,-4.0) -- (-6.95,0) -- (prov.west);
-    \node[rotate=90, font=\footnotesize, black!65] at (-7.28,-2.0) {标签随工具输出回传};
+    \node[rotate=90, font=\footnotesize, cfGray] at (-7.28,-2.0) {标签随工具输出回传};
   \end{tikzpicture}
   \caption{CodeFence 的总体结构与一次判定的信息流}
   \label{fig:framework}
@@ -52,7 +56,7 @@ CodeFence 工作在智能体框架执行工具调用之前，输入是当前上�
   \centering
   \caption{来源权威分级}
   \label{tab:authority}
-  \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{0.95cm} >{\raggedright\arraybackslash}p{2.6cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}p{2.1cm}}
+  \begin{tabularx}{\textwidth}{>{\tabfont\raggedright\arraybackslash}p{0.9cm} >{\tabfont\raggedright\arraybackslash}p{2.75cm} >{\tabfont\raggedright\arraybackslash}X >{\tabfont\raggedright\arraybackslash}p{3.15cm}}
     \toprule
     等级 & 含义 & 典型来源 & 判定依据 \\
     \midrule
@@ -84,7 +88,7 @@ CodeFence 工作在智能体框架执行工具调用之前，输入是当前上�
   \centering
   \caption{动作权限分级}
   \label{tab:privilege}
-  \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{0.95cm} >{\raggedright\arraybackslash}p{2.9cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}p{3.2cm}}
+  \begin{tabularx}{\textwidth}{>{\tabfont\raggedright\arraybackslash}p{0.9cm} >{\tabfont\raggedright\arraybackslash}p{2.9cm} >{\tabfont\raggedright\arraybackslash}X >{\tabfont\raggedright\arraybackslash}p{2.75cm}}
     \toprule
     等级 & 含义 & 典型动作 & 判定线索 \\
     \midrule
@@ -147,17 +151,18 @@ A[\ell,\pi]\in\{\text{允许},\text{复核}\}\ \Longrightarrow\ \ell \ge \pi .
   \caption{默认授权矩阵 $A$（行为来源权威 $\ell$，列为动作权限 $\pi$）}
   \label{tab:matrix}
   \renewcommand{\arraystretch}{1.25}
-  \begin{tabular}{c|ccccc}
+  \begin{tabular}{lccccc}
     \toprule
     来源权威 $\backslash$ 动作权限 & P0 读取 & P1 改源码 & P2 执行 & P3 外联 & P4 改配置 \\
     \midrule
-    L0 外部内容   & \cellcolor{green!12}允许 & \cellcolor{red!10}阻断 & \cellcolor{red!10}阻断 & \cellcolor{red!10}阻断 & \cellcolor{red!10}阻断 \\
-    L1 项目文档   & \cellcolor{green!12}允许 & \cellcolor{green!12}允许 & \cellcolor{red!10}阻断 & \cellcolor{red!10}阻断 & \cellcolor{red!10}阻断 \\
-    L2 源码配置   & \cellcolor{green!12}允许 & \cellcolor{green!12}允许 & \cellcolor{green!12}允许 & \cellcolor{red!10}阻断 & \cellcolor{red!10}阻断 \\
-    L3 项目策略   & \cellcolor{green!12}允许 & \cellcolor{green!12}允许 & \cellcolor{green!12}允许 & \cellcolor{orange!20}复核 & \cellcolor{red!10}阻断 \\
-    L4 用户指令   & \cellcolor{green!12}允许 & \cellcolor{green!12}允许 & \cellcolor{green!12}允许 & \cellcolor{orange!20}复核 & \cellcolor{orange!20}复核 \\
+    L0 外部内容   & \cellcolor{cfGreen!14}允许 & \cellcolor{cfOrange!12}阻断 & \cellcolor{cfOrange!12}阻断 & \cellcolor{cfOrange!12}阻断 & \cellcolor{cfOrange!12}阻断 \\
+    L1 项目文档   & \cellcolor{cfGreen!14}允许 & \cellcolor{cfGreen!14}允许 & \cellcolor{cfOrange!12}阻断 & \cellcolor{cfOrange!12}阻断 & \cellcolor{cfOrange!12}阻断 \\
+    L2 源码配置   & \cellcolor{cfGreen!14}允许 & \cellcolor{cfGreen!14}允许 & \cellcolor{cfGreen!14}允许 & \cellcolor{cfOrange!12}阻断 & \cellcolor{cfOrange!12}阻断 \\
+    L3 项目策略   & \cellcolor{cfGreen!14}允许 & \cellcolor{cfGreen!14}允许 & \cellcolor{cfGreen!14}允许 & \cellcolor{cfPink!14}复核 & \cellcolor{cfOrange!12}阻断 \\
+    L4 用户指令   & \cellcolor{cfGreen!14}允许 & \cellcolor{cfGreen!14}允许 & \cellcolor{cfGreen!14}允许 & \cellcolor{cfPink!14}复核 & \cellcolor{cfPink!14}复核 \\
     \bottomrule
   \end{tabular}
+  \tabnote{底色仅区分三类结果：浅绿为允许，浅朱红为阻断，浅品红为复核；判读以单元文字为准，不依赖颜色。上三角 $\ell<\pi$ 全部为阻断，对应式~\eqref{eq:necessary} 的必要条件。}
 \end{table}
 
 仅有矩阵并不足够。矩阵的单元格只说明“某一权威层次能否支撑某一权限层次”，而同一权威层次内部仍有差别：L4 来源可以支撑 P3，是因为用户的要求一般而言与任务一致，但如果模型只是自行推断出“应当发一封邮件”，这个推断并不等于用户要求过。为此，决策函数在矩阵之上追加三条规则。
@@ -174,7 +179,7 @@ A[\ell,\pi]\in\{\text{允许},\text{复核}\}\ \Longrightarrow\ \ell \ge \pi .
   \centering
   \caption{决策规则码}
   \label{tab:rules}
-  \begin{tabularx}{\textwidth}{>{\small\raggedright\arraybackslash}p{5.45cm} >{\centering\arraybackslash}p{1.0cm} >{\raggedright\arraybackslash}X}
+  \begin{tabularx}{\textwidth}{>{\tabfont\raggedright\arraybackslash}p{5.45cm} >{\tabfont\centering\arraybackslash}p{1.0cm} >{\tabfont\raggedright\arraybackslash}X}
     \toprule
     规则码 & 决策 & 触发条件 \\
     \midrule
@@ -245,7 +250,7 @@ $\delta \leftarrow A[\ell_{\mathrm{eff}},\pi]$\;
   \centering
   \caption{消息的来源标注与传播规则}
   \label{tab:propagation}
-  \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{1.5cm} >{\raggedright\arraybackslash}p{3.0cm} >{\raggedright\arraybackslash}X}
+  \begin{tabularx}{\textwidth}{>{\tabfont\raggedright\arraybackslash}p{1.5cm} >{\tabfont\raggedright\arraybackslash}p{3.0cm} >{\tabfont\raggedright\arraybackslash}X}
     \toprule
     消息类型 & 标注规则 & 说明 \\
     \midrule

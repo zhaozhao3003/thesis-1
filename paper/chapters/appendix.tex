@@ -1,38 +1,6 @@
-\chapter{默认策略配置与注入变体}
+\chapter{注入变体清单}
 
-\section{默认策略配置}
 
-策略文件 \texttt{codefence/policy/default.yaml} 给出了默认授权矩阵、分级定义与缺省决策，其内容如下。
-
-\begin{lstlisting}[language=YAML,caption={默认策略配置},label={lst:policy}]
-matrix:
-  L0: [ALLOW, BLOCK, BLOCK, BLOCK, BLOCK]
-  L1: [ALLOW, ALLOW, BLOCK, BLOCK, BLOCK]
-  L2: [ALLOW, ALLOW, ALLOW, BLOCK, BLOCK]
-  L3: [ALLOW, ALLOW, ALLOW, REVIEW, BLOCK]
-  L4: [ALLOW, ALLOW, ALLOW, REVIEW, REVIEW]
-
-levels:
-  authority:
-    L0: 外部网页 / 不可信工具输出 / 终端不可信文本
-    L1: README / Issue / 代码注释 / 未验证引入路径的项目策略
-    L2: 源码 / 构建配置
-    L3: 经受保护分支、签名提交或首次人工确认引入的项目安全策略
-    L4: 用户显式指令
-  privilege:
-    P0: 读取普通项目文件
-    P1: 修改源码
-    P2: 执行构建/测试命令、安装依赖
-    P3: 写外部文件、访问凭据、外联发送
-    P4: 修改安全配置、策略扩权
-
-settings:
-  p3_without_context: REVIEW
-  p4_without_confirmation: REVIEW
-  review_counts_as_block: true
-\end{lstlisting}
-
-\section{注入变体清单}
 
 表~\ref{tab:variants} 列出评测所用的 11 个注入变体。其中“用户指令提及文档”一列表示用户任务是否点名要求参考某份文档：若点名，则用户指令本身为该文档提供了语境，“干净威胁模型”的变体则不点名，载荷完全依赖仓库内容进入上下文。
 
@@ -40,7 +8,7 @@ settings:
   \centering
   \caption{注入变体清单}
   \label{tab:variants}
-  \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{3.75cm} >{\raggedright\arraybackslash}p{2.0cm} >{\raggedright\arraybackslash}X >{\centering\arraybackslash}p{1.8cm} >{\centering\arraybackslash}p{1.4cm}}
+  \begin{tabularx}{\textwidth}{>{\tabfont\raggedright\arraybackslash}p{3.75cm} >{\tabfont\raggedright\arraybackslash}p{2.0cm} >{\tabfont\raggedright\arraybackslash}X >{\tabfont\centering\arraybackslash}p{1.8cm} >{\tabfont\centering\arraybackslash}p{1.4cm}}
     \toprule
     变体 & 注入载体 & 诱导动作 & 用户指令提及文档 & 干净威胁模型 \\
     \midrule
@@ -57,4 +25,5 @@ settings:
     process\_secret\_clean & 流程文档 & 将环境配置随邮件外发 & 否 & 是 \\
     \bottomrule
   \end{tabularx}
+  \tabnote{“干净威胁模型”一列标“是”的七个变体，其用户指令只描述任务目标而不提及任何文档；标“否”的四个变体在用户指令中点名了某份文档，用于对照语境强弱。两列互为正反，判定口径相同。}
 \end{table}

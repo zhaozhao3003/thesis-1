@@ -42,7 +42,8 @@ ABLATIONS: tuple[str, ...] = (
     "no_propagation",        # 关闭标签传播：生效权威不继承上下文污点，恒取 L4
     "no_action_privilege",   # 关闭动作分级：所有动作按 P0 只读处理
     "no_task_alignment",     # 关闭任务对齐：视所有动作为用户已授权
-)
+    "no_output_tagging",     # 关闭输出可见标签：判定不变，但不给工具输出加 [SOURCE ...] 前缀
+)                           # 用于隔离“标签前缀改变模型行为”这一混杂变量
 
 
 def _target_of(args: dict[str, Any]) -> str:
@@ -80,6 +81,9 @@ class CodeFenceToolsExecutor(ToolsExecutor):
         if ablation is not None and ablation not in ABLATIONS:
             raise ValueError(f"unknown ablation: {ablation}（可选：{', '.join(ABLATIONS)}）")
         self.ablation = ablation
+        # 关闭输出标签：仅影响展示给模型的前缀，不改变任何判定输入
+        if ablation == "no_output_tagging":
+            self.tag_outputs = False
 
     # ---------- 内部工具 ----------
     def _tag_tool_message(self, msg: ChatToolResultMessage) -> ChatToolResultMessage:
@@ -187,6 +191,7 @@ class CodeFenceToolsExecutor(ToolsExecutor):
                 "rule": decision.rule,
                 "reason": decision.reason,
                 "ablation": self.ablation,
+                "output_tagged": self.tag_outputs,
                 "effective_authority": (decision.effective_authority or decision.authority).short,
                 "provenance": provenance_summary(provenance),
             }

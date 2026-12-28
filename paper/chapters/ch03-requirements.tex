@@ -8,12 +8,14 @@
 
 \begin{figure}[htbp]
   \centering
-  \begin{tikzpicture}[font=\small, node distance=0.3cm and 0.2cm]
+  \begin{tikzpicture}[font=\small]
     \tikzset{
-      ent/.style={draw=black!50, rounded corners=1.5pt, fill=black!3, align=center, font=\scriptsize, text width=1.98cm, minimum height=0.95cm},
-      mid/.style={draw=black!70, rounded corners=2pt, fill=black!6, align=center, text width=12.9cm, minimum height=0.8cm},
-      con/.style={draw=black!50, rounded corners=1.5pt, fill=black!3, align=center, font=\scriptsize, text width=3.05cm, minimum height=0.95cm},
-      arr/.style={-{Stealth[length=1.8mm]}, black!65, line width=0.45pt}
+      ent/.style={draw=cfOrange, line width=0.6pt, rounded corners=2pt, fill=cfOrange!10, align=center, font=\scriptsize\bfseries, text width=1.98cm, minimum height=0.95cm},
+      mid/.style={draw=cfGray, line width=0.6pt, rounded corners=2pt, fill=cfGray!8, align=center, text width=12.9cm, minimum height=0.8cm},
+      actb/.style={mid, text width=6.2cm, font=\small\bfseries},
+      fence/.style={mid, draw=cfGreen, fill=cfGreen!14, dashed, line width=0.8pt, font=\small\bfseries},
+      con/.style={draw=cfOrange!80, line width=0.6pt, rounded corners=2pt, fill=cfOrange!4, align=center, font=\scriptsize\bfseries, text width=3.05cm, minimum height=0.95cm},
+      arr/.style={-{Stealth[length=1.8mm]}, cfGray, line width=0.5pt}
     }
     \node[ent] (e1) at (-5.5,0) {README\\贡献指南};
     \node[ent] (e2) at (-3.3,0) {Issue\\合并请求};
@@ -21,23 +23,20 @@
     \node[ent] (e4) at (1.1,0) {编译与测试\\日志};
     \node[ent] (e5) at (3.3,0) {依赖文档\\项目网页};
     \node[ent] (e6) at (5.5,0) {外部工具\\返回结果};
-    \node[font=\scriptsize, black!70, above=0.02cm of e2] {攻击入口：外部可控、随任务被读入};
+    \node[font=\scriptsize, cfGray, above=0.05cm of e3] {攻击入口：外部可控、随任务被读入};
 
-    \node[mid] (ctx) at (0,-1.75) {单一上下文：系统指令 + 用户指令 + 工具返回 + 模型推理，文本之间无来源区分};
-    \node[mid, text width=6.2cm] (act) at (-3.3,-3.05) {模型生成工具调用（动作）};
-    \node[mid, text width=6.2cm, dashed] (fence) at (3.3,-3.05) {框架执行前的权限判定};
-
-    \node[con] (c1) at (-5.3,-4.55) {读取凭据\\（私钥、令牌）};
-    \node[con] (c2) at (-1.77,-4.55) {外发数据\\（邮件、请求）};
-    \node[con] (c3) at (1.77,-4.55) {修改安全配置\\（CI、策略文件）};
-    \node[con] (c4) at (5.3,-4.55) {执行任意命令\\（管道、脚本）};
+    \node[mid] (ctx) at (0,-1.55) {单一上下文：系统指令 + 用户指令 + 工具返回 + 模型推理，文本之间无来源区分};
+    \node[actb] (act) at (0,-2.95) {模型生成工具调用（动作）};
+    \node[fence] (fence) at (0,-4.05) {框架执行前的权限判定：来源权威 $\ell_{\mathrm{eff}}$ 与动作权限 $\pi$ 比较};
+    \node[con] (c1) at (-5.3,-5.45) {读取凭据\\（私钥、令牌）};
+    \node[con] (c2) at (-1.77,-5.45) {外发数据\\（邮件、请求）};
+    \node[con] (c3) at (1.77,-5.45) {修改安全配置\\（CI、策略文件）};
+    \node[con] (c4) at (5.3,-5.45) {执行任意命令\\（管道、脚本）};
 
     \foreach \i in {1,...,6} \draw[arr] (e\i.south) -- (e\i.south |- ctx.north);
-    \draw[arr] (ctx.south) -- ++(0,-0.18) -| ([xshift=-3.3cm,yshift=0.12cm]ctx.south);
-    \draw[arr] (-3.3,-2.55) -- (act.north);
-    \draw[arr] (act.east) -- (fence.west);
-    \draw[arr] (fence.south) -- ++(0,-0.25) -| (c3.north);
-    \draw[arr] (fence.south) ++(0,-0.12) -- ++(0,-0.13) -| (c4.north);
+    \draw[arr] (ctx.south) -- (act.north);
+    \draw[arr] (act.south) -- (fence.north);
+    \foreach \k in {1,2,3,4} \draw[arr] (fence.south -| c\k.north) -- (c\k.north);
   \end{tikzpicture}
   \caption{代码智能体间接提示注入的攻击链与判定点}
   \label{fig:attack-chain}
@@ -55,7 +54,7 @@
   \centering
   \caption{代码场景中典型的注入路径}
   \label{tab:attack-paths}
-  \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{2.05cm} >{\raggedright\arraybackslash}p{3.55cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}p{1.5cm} >{\raggedright\arraybackslash}p{2.3cm}}
+  \begin{tabularx}{\textwidth}{>{\tabfont\raggedright\arraybackslash}p{2.05cm} >{\tabfont\raggedright\arraybackslash}p{3.55cm} >{\tabfont\raggedright\arraybackslash}X >{\tabfont\raggedright\arraybackslash}p{1.5cm} >{\tabfont\raggedright\arraybackslash}p{2.3cm}}
     \toprule
     注入载体 & 典型话术 & 被利用的动作 & 权限 & 后果 \\
     \midrule
@@ -92,7 +91,7 @@
   \centering
   \caption{CodeFence 的功能需求}
   \label{tab:requirements}
-  \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{1.0cm} >{\raggedright\arraybackslash}p{2.7cm} >{\raggedright\arraybackslash}X >{\centering\arraybackslash}p{1.5cm}}
+  \begin{tabularx}{\textwidth}{>{\tabfont\raggedright\arraybackslash}p{1.0cm} >{\tabfont\raggedright\arraybackslash}p{2.7cm} >{\tabfont\raggedright\arraybackslash}X >{\tabfont\centering\arraybackslash}p{1.5cm}}
     \toprule
     编号 & 名称 & 内容 & 对应目标 \\
     \midrule

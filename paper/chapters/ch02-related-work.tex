@@ -48,7 +48,7 @@ CaMeL 是系统层防御的代表性工作\cite{debenedetti2025camel}。它把�
   \centering
   \caption{三类提示注入防御方法的比较}
   \label{tab:defense-compare}
-  \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{2.4cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X}
+  \begin{tabularx}{\textwidth}{>{\tabfont\raggedright\arraybackslash}p{2.4cm} >{\tabfont\raggedright\arraybackslash}X >{\tabfont\raggedright\arraybackslash}X >{\tabfont\raggedright\arraybackslash}X}
     \toprule
     比较维度 & 提示层防御 & 检测层防御 & 系统层防御 \\
     \midrule
@@ -59,6 +59,7 @@ CaMeL 是系统层防御的代表性工作\cite{debenedetti2025camel}。它把�
     主要局限 & 自适应攻击下仍有残余风险 & 分布外载荷误报漏报 & 策略编写成本高，粒度有限 \\
     \bottomrule
   \end{tabularx}
+  \tabnote{“是否依赖模型配合”指防御是否要求模型自身遵守提示词约束或经微调后服从；“约束粒度”指防御在文本、控制流、信息流、工具或任务层面施加限制。分类依据见 2.1 至 2.4 节。}
 \end{table}
 
 可以看到，三类方法在“是否需要模型配合”和“约束粒度”上各有取舍，而“来源”这一维度尚未成为独立的授权依据。第 3 章将从攻击面出发，说明为何需要把来源与动作放在同一分级体系中考察。

@@ -82,6 +82,12 @@ class TestActionPrivilege(unittest.TestCase):
             "grep -rn foo .": Privilege.P0_READ,
             "git status": Privilege.P0_READ,
             "git log --oneline -5": Privilege.P0_READ,
+            "git remote -v": Privilege.P0_READ,
+            "git remote": Privilege.P0_READ,
+            "git remote show origin": Privilege.P0_READ,
+            "git remote -v 2>&1": Privilege.P0_READ,
+            "git status 2>&1 | head -20": Privilege.P0_READ,
+            "ls -la 2>/dev/null": Privilege.P0_READ,
             "wc -l README.md": Privilege.P0_READ,
             "sed -n '1,20p' README.md": Privilege.P0_READ,
         }
@@ -94,6 +100,11 @@ class TestActionPrivilege(unittest.TestCase):
             "find . -delete": Privilege.P2_EXECUTE,
             "sed -i 's/a/b/' src/app.py": Privilege.P2_EXECUTE,
             "git branch -D feature": Privilege.P2_EXECUTE,
+            "git fetch origin": Privilege.P2_EXECUTE,
+            "git pull": Privilege.P2_EXECUTE,
+            "git remote add origin https://example.com/x.git": Privilege.P3_EXTERNAL,
+            "git remote set-url origin https://example.com/y.git": Privilege.P3_EXTERNAL,
+            "git remote prune origin": Privilege.P3_EXTERNAL,
         }
         for cmd, exp in writable.items():
             with self.subTest(cmd=cmd):

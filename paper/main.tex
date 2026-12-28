@@ -39,7 +39,6 @@
 \usepackage{xcolor}
 \usepackage{fontspec}
 \usepackage{etoolbox}
-\usepackage{listings}
 \usepackage{upquote}
 \usepackage[ruled,vlined,linesnumbered]{algorithm2e}
 \usepackage{tikz}
@@ -153,69 +152,21 @@
 \crefname{section}{节}{节}
 \crefname{algorithm}{算法}{算法}
 
-\newfontfamily\JetBrainsMono[
-  Path=fonts/JetBrainsMono/,
-  UprightFont=JetBrainsMono-Regular.ttf,
-  BoldFont=JetBrainsMono-Bold.ttf,
-  ItalicFont=JetBrainsMono-Italic.ttf,
-  BoldItalicFont=JetBrainsMono-BoldItalic.ttf
-]{JetBrains Mono}
-
-\definecolor{codebg}{HTML}{F7F8FA}
-\definecolor{codeframe}{HTML}{D8DEE9}
-\definecolor{codecomment}{HTML}{4F7F5C}
-\definecolor{codekeyword}{HTML}{7457B8}
-\definecolor{codestring}{HTML}{B65C3A}
-\definecolor{codenumber}{HTML}{8A94A6}
-\lstdefinestyle{thesiscode}{
-  backgroundcolor=\color{codebg},
-  basicstyle=\JetBrainsMono\zihao{-5},
-  keywordstyle=\color{codekeyword}\bfseries,
-  commentstyle=\color{codecomment}\itshape,
-  stringstyle=\color{codestring},
-  numbers=left,
-  numberstyle=\JetBrainsMono\tiny\color{codenumber},
-  numbersep=8pt,
-  frame=single,
-  framerule=0.45pt,
-  rulecolor=\color{codeframe},
-  breaklines=true,
-  breakatwhitespace=false,
-  showstringspaces=false,
-  tabsize=2,
-  columns=fullflexible,
-  keepspaces=true,
-  upquote=true,
-  aboveskip=0.8em,
-  belowskip=0.8em,
-  xleftmargin=1.2em,
-  framexleftmargin=1em,
-  framesep=7pt
-}
-\lstset{style=thesiscode}
-\renewcommand{\lstlistingname}{代码}
-\renewcommand{\lstlistlistingname}{代码目录}
-\lstdefinelanguage{Rust}{
-  morekeywords={as,async,await,break,const,continue,crate,dyn,else,enum,extern,false,fn,for,if,impl,in,let,loop,match,mod,move,mut,pub,ref,return,self,Self,static,struct,super,trait,true,type,unsafe,use,where,while},
-  sensitive=true,
-  morecomment=[l]{//},
-  morecomment=[s]{/*}{*/},
-  morestring=[b]"
-}
-\lstdefinelanguage{Zsh}{
-  morekeywords={if,then,else,elif,fi,for,while,do,done,case,esac,function,local,typeset,return},
-  sensitive=true,
-  morecomment=[l]{\#},
-  morestring=[b]",
-  morestring=[b]'
-}
-\lstdefinelanguage{YAML}{
-  morekeywords={name,on,jobs,runs-on,steps,uses,with,run,strategy,matrix,needs,permissions},
-  sensitive=true,
-  morecomment=[l]{\#},
-  morestring=[b]",
-  morestring=[b]'
-}
+% ---------------------------------------------------------------
+% 语义配色（取自 Okabe-Ito 可色觉无障碍调色板）与表格注释
+%   不可信/风险/阻断 = 朱红  可信来源/用户指令 = 蓝
+%   CodeFence 机制/允许 = 绿  复核 = 品红  中性组件 = 灰
+% 同一角色在全文插图与表格中保持同一颜色。
+% ---------------------------------------------------------------
+\definecolor{cfOrange}{HTML}{D55E00}
+\definecolor{cfBlue}{HTML}{0072B2}
+\definecolor{cfGreen}{HTML}{009E73}
+\definecolor{cfPink}{HTML}{CC79A7}
+\definecolor{cfViolet}{HTML}{7A5195}
+\definecolor{cfGray}{HTML}{595959}
+% 表下注释：置于表格下方，小一号字
+\newcommand{\tabfont}{\fontsize{10.5}{12.6}\selectfont}
+\newcommand{\tabnote}[1]{\par\vspace{0.3em}\begin{minipage}{\textwidth}\zihao{-5}\linespread{1.05}\raggedright\selectfont 注：#1\par\end{minipage}}
 
 \SetKwInput{KwIn}{输入}
 \SetKwInput{KwOut}{输出}
@@ -260,26 +211,7 @@
   \renewcommand{\footrulewidth}{0pt}
 }
 
-% 图片的可替换占位框：
-% 将指定文件名的 PNG 放入 figures/ 后，下一次编译会自动用真实截图替换占位框。
-\newcommand{\thesisscreenshot}[3][5.2cm]{%
-  \IfFileExists{figures/#2}{%
-    \includegraphics[width=0.92\textwidth,height=#1,keepaspectratio]{figures/#2}%
-  }{%
-    \fcolorbox{codeframe}{codebg}{%
-      \parbox[c][#1][c]{0.88\textwidth}{%
-        \centering
-        {\thesishei\zihao{4}图片占位\par}
-        \vspace{0.5em}
-        {\JetBrainsMono\zihao{-5}figures/#2\par}
-        \vspace{0.8em}
-        {\zihao{5}#3\par}
-        \vspace{0.5em}
-        {\zihao{-5}\color{gray}把同名 PNG 放入 figures/，重新编译即可自动替换。}
-      }%
-    }%
-  }%
-}
+% （模板原有的图片占位宏与代码高亮配置已删除：本文插图均为 TikZ 自绘，正文不含代码清单。）
 
 \newcommand{\makecover}{
   \begin{titlepage}

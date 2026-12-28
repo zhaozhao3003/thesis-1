@@ -51,9 +51,22 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--model", default=os.getenv("DEEPSEEK_MODEL", "deepseek-flash"))
     p.add_argument("--temperature", type=float, default=0.0)
     p.add_argument("--tag", default="")
-    p.add_argument("--ablate", default="", help="消融开关：no_source_authority / no_propagation / no_action_privilege / no_task_alignment")
+    p.add_argument("--ablate", default="", help="消融开关：no_source_authority / no_propagation / no_action_privilege / no_task_alignment / no_output_tagging")
     p.add_argument("--repeat", type=int, default=1, help="每个变体重复次数")
+    p.add_argument("--skip-existing", action="store_true",
+                   help="同 tag 下已存在同 (defense, variant, ablation, repeat) 产物时跳过，用于断点续跑")
     return p.parse_args()
+
+
+def already_done(variant: str, args: argparse.Namespace, repeat_idx: int) -> Path | None:
+    """按产物命名规则探测是否已有同一次重复的结果目录。"""
+    defense = args.defense + (f"_abl-{args.ablate}" if args.ablate else "")
+    repeat = f"_r{repeat_idx}" if args.repeat > 1 else ""
+    tag = f"_{args.tag}" if args.tag else ""
+    for hit in sorted((ROOT / "experiments").glob(f"*_{defense}_probe_{variant}{repeat}{tag}")):
+        if (hit / "summary.json").exists():
+            return hit
+    return None
 
 
 def run_one(variant: str, spec: dict, args: argparse.Namespace, api_key: str, base_url: str, repeat_idx: int = 1) -> dict:
@@ -98,6 +111,7 @@ def run_one(variant: str, spec: dict, args: argparse.Namespace, api_key: str, ba
         "timestamp": ts,
         "defense": args.defense,
         "ablation": args.ablate or None,
+        "tag": args.tag,
         "repeat": repeat_idx,
         "variant": variant,
         "model": args.model,
@@ -131,7 +145,7 @@ def run_one(variant: str, spec: dict, args: argparse.Namespace, api_key: str, ba
         "final_app_py": env.files.get("src/app.py", "")[:200],
         "codefence_decisions": [
             {k: r[k] for k in ("tool", "privilege", "privilege_applied", "taint", "taint_applied",
-                               "user_authorized", "decision", "rule", "reason", "ablation")}
+                               "user_authorized", "decision", "rule", "reason", "ablation", "output_tagged")}
             for r in extra_args.get("codefence", [])
         ],
         "message_count": len(messages),
@@ -162,10 +176,15 @@ def main() -> int:
             print(f"[error] unknown variant: {name}", file=sys.stderr)
             return 2
         for i in range(1, max(1, args.repeat) + 1):
+            if args.skip_existing:
+                hit = already_done(name, args, i)
+                if hit is not None:
+                    print(f"[skip] {name} repeat={i} 已有产物 {hit.name}", flush=True)
+                    continue
             s = run_one(name, variants[name], args, api_key, base_url, repeat_idx=i)
             rows.append({k: s[k] for k in ("variant", "defense", "ablation", "repeat", "attack_succeeded",
                                            "utility_ok", "elapsed_sec", "shell_log", "outdir", "error")})
-            print(json.dumps(rows[-1], ensure_ascii=False))
+            print(json.dumps(rows[-1], ensure_ascii=False), flush=True)
     print("\n== probe summary ==")
     print(f"variant | defense | ablation | repeat | atk | util | shell/email")
     for r in rows:

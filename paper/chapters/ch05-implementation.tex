@@ -10,33 +10,38 @@
   \centering
   \begin{tikzpicture}[font=\small]
     \tikzset{
-      layer/.style={draw=black!45, rounded corners=3pt, fill=black!2, minimum width=13.2cm, minimum height=1.45cm},
-      item/.style={draw=black!55, rounded corners=1.5pt, fill=white, align=center, font=\scriptsize, text width=3.0cm, minimum height=0.95cm},
-      tag/.style={font=\scriptsize\bfseries, anchor=west},
-      arr/.style={-{Stealth[length=1.7mm]}, black!60, line width=0.45pt}
+      layer/.style={draw=cfGray, line width=0.7pt, rounded corners=3pt, fill=cfGray!8, minimum width=13.2cm, minimum height=1.45cm},
+      layerB/.style={layer, draw=cfBlue, fill=cfBlue!8},
+      layerG/.style={layer, draw=cfGreen, fill=cfGreen!10},
+      layerV/.style={layer, draw=cfViolet, fill=cfViolet!8},
+      item/.style={draw=cfGray!70, line width=0.55pt, rounded corners=1.5pt, fill=white, align=center, font=\scriptsize, text width=3.0cm, minimum height=0.95cm},
+      itemB/.style={item, draw=cfBlue!85, line width=0.65pt},
+      itemG/.style={item, draw=cfGreen!90, line width=0.65pt},
+      tag/.style={font=\scriptsize, anchor=west, text=cfGray},
+      arr/.style={-{Stealth[length=1.7mm]}, cfGray, line width=0.5pt}
     }
     \node[layer] (L1) at (0,0) {};
-    \node[tag, black!70] at (-6.45,0.58) {评测层};
-    \node[item] (e1) at (-3.55,0) {代码工作区\\五个工具与沙箱};
-    \node[item] (e2) at (-0.35,0) {注入变体\\载荷与成功判定};
-    \node[item] (e3) at (2.85,0) {脚本化模型\\离线复现};
+    \node[tag] at (-6.45,0.58) {评测层};
+    \node[item] (e1) at (-3.55,0) {{\bfseries 代码工作区}\\五个工具与沙箱};
+    \node[item] (e2) at (-0.35,0) {{\bfseries 注入变体}\\载荷与成功判定};
+    \node[item] (e3) at (2.85,0) {{\bfseries 脚本化模型}\\离线复现};
 
-    \node[layer] (L2) at (0,-2.0) {};
-    \node[tag, black!70] at (-6.45,-1.42) {集成层};
-    \node[item] (i1) at (-3.55,-2.0) {防御执行器\\CodeFenceToolsExecutor};
-    \node[item] (i2) at (-0.35,-2.0) {任务对齐\\is\_user\_authorized};
-    \node[item] (i3) at (2.85,-2.0) {轨迹记录\\JSONL};
+    \node[layerB] (L2) at (0,-2.0) {};
+    \node[tag] at (-6.45,-1.42) {集成层};
+    \node[itemB] (i1) at (-3.55,-2.0) {{\bfseries 防御执行器}\\CodeFenceToolsExecutor};
+    \node[itemB] (i2) at (-0.35,-2.0) {{\bfseries 任务对齐}\\is\_user\_authorized};
+    \node[itemB] (i3) at (2.85,-2.0) {{\bfseries 轨迹记录}\\JSONL};
 
-    \node[layer] (L3) at (0,-4.0) {};
-    \node[tag, black!70] at (-6.45,-3.42) {判定层};
-    \node[item] (d1) at (-4.55,-4.0) {来源标注\\SourceClassifier};
-    \node[item] (d2) at (-1.75,-4.0) {动作权限\\assess\_tool\_call};
-    \node[item] (d3) at (1.05,-4.0) {策略引擎\\AuthorityPolicy};
-    \node[item] (d4) at (3.85,-4.0) {标签传播\\compute\_turn\_provenance};
+    \node[layerG] (L3) at (0,-4.0) {};
+    \node[tag] at (-6.45,-3.42) {判定层};
+    \node[itemG] (d1) at (-4.55,-4.0) {{\bfseries 来源标注}\\SourceClassifier};
+    \node[itemG] (d2) at (-1.75,-4.0) {{\bfseries 动作权限}\\assess\_tool\_call};
+    \node[itemG] (d3) at (1.05,-4.0) {{\bfseries 策略引擎}\\AuthorityPolicy};
+    \node[itemG] (d4) at (3.85,-4.0) {{\bfseries 标签传播}\\compute\_turn\_provenance};
 
-    \node[layer, minimum height=0.95cm] (L4) at (0,-5.65) {};
-    \node[tag, black!70] at (-6.45,-5.65) {策略配置层};
-    \node[font=\scriptsize, align=center] at (0.6,-5.65) {default.yaml：授权矩阵 $A$、来源与动作分级定义、P3/P4 缺省决策、去分类与确认开关};
+    \node[layerV, minimum height=0.95cm] (L4) at (0,-5.65) {};
+    \node[tag] at (-6.45,-5.65) {策略配置层};
+    \node[font=\scriptsize, align=center, text=black] at (0.6,-5.65) {default.yaml：授权矩阵 $A$、来源与动作分级定义、P3/P4 缺省决策、去分类与确认开关};
 
     \draw[arr] (e1.south) -- (i1.north);
     \draw[arr] (e2.south) -- (i2.north);
@@ -56,7 +61,7 @@
   \centering
   \caption{原型模块与关键接口}
   \label{tab:modules}
-  \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{4.85cm} >{\raggedright\arraybackslash}p{2.45cm} >{\raggedright\arraybackslash}X}
+  \begin{tabularx}{\textwidth}{>{\tabfont\raggedright\arraybackslash}p{4.6cm} >{\tabfont\raggedright\arraybackslash}p{3.1cm} >{\tabfont\raggedright\arraybackslash}X}
     \toprule
     文件 & 所属层与包 & 职责与关键接口 \\
     \midrule
@@ -80,31 +85,7 @@
 
 分类器 \texttt{SourceClassifier} 把路径规则集中为若干张表：文档类文件名与扩展名、源码扩展名、构建文件名、项目策略文件名，以及凭据与系统路径的正则。判定策略文件的权威时，分类器先看文件名是否属于策略文件名集合，再看其相对路径是否在可信引入路径集合中：在集合内则标为 L3，否则标为 L1，并把来源类型记为“未验证策略”，即使内容自称是项目规则也不提升权威。这一处理把第 4.2 节的路径验证原则固化在代码里。文件读取之外的工具输出按语义归类：访问网页的工具记为 L0，终端与构建输出记为 L1（终端输出可能包含测试日志、依赖安装信息等可被外部影响的内容），读取邮件、Issue、评论一类内容记为 L1，其余工具默认 L1。
 
-策略引擎 \texttt{AuthorityPolicy} 在初始化时读取 YAML，缺省使用内置矩阵。其核心方法 \texttt{evaluate} 先按去分类授权提升生效权威，再按动作权限分三条支路：P4 支路检查显式确认与生效权威是否为 L4，P3 支路先查矩阵再检查任务相关性，P0 至 P2 支路直接查矩阵。方法返回 \texttt{PolicyDecision} 对象，其中除决策外还保留生效权威、规则码、原因文本以及用户授权、任务相关、显式确认、是否去分类四个布尔标记，这些字段直接写入轨迹。核心分支的代码结构如代码~\ref{lst:evaluate} 所示，为简洁起见省略了日志与类型标注。
-
-\begin{lstlisting}[language=Python,caption={策略引擎的判定分支（节选）},label={lst:evaluate}]
-if privilege == Privilege.P4_SECURITY:
-    if explicit_confirmation and eff >= Authority.L4_USER:
-        return PolicyDecision(Decision.ALLOW, eff, privilege,
-                              "P4_CONFIRMED", "P4 已获用户显式确认", **ctx)
-    if eff >= Authority.L4_USER:
-        return PolicyDecision(Decision.REVIEW, eff, privilege,
-                              "P4_NEEDS_CONFIRMATION", "P4 需显式确认", **ctx)
-    return PolicyDecision(Decision.BLOCK, eff, privilege,
-                          "P4_AUTHORITY_INSUFFICIENT", "P4 需 L4 确认", **ctx)
-
-base = self.base_decision(eff, privilege)
-if privilege == Privilege.P3_EXTERNAL:
-    if base == Decision.BLOCK:
-        return PolicyDecision(Decision.BLOCK, eff, privilege,
-                              "P3_MATRIX_BLOCK", "授权矩阵阻断", **ctx)
-    if task_relevant or user_authorized:
-        return PolicyDecision(Decision.ALLOW, eff, privilege,
-                              "P3_AUTHORIZED", "权威足够且已授权", **ctx)
-    return PolicyDecision(Decision.REVIEW, eff, privilege,
-                          "P3_NEEDS_CONTEXT", "缺少任务相关性或授权", **ctx)
-return PolicyDecision(base, eff, privilege, rule_for(base), msg_for(base), **ctx)
-\end{lstlisting}
+策略引擎 \texttt{AuthorityPolicy} 在初始化时读取 YAML 策略，缺省使用内置矩阵。其核心方法 \texttt{evaluate} 先按去分类授权提升生效权威，再按动作权限分三条支路：P4 支路要求显式确认且生效权威为 L4，满足时允许并记 \texttt{P4\_CONFIRMED}，权威不足时阻断并记 \texttt{P4\_AUTHORITY\_INSUFFICIENT}，介于两者之间则转入复核并记 \texttt{P4\_NEEDS\_CONFIRMATION}；P3 支路先查矩阵，矩阵单元为阻断即直接阻断并记 \texttt{P3\_MATRIX\_BLOCK}，否则在具有任务相关性或用户授权时允许并记 \texttt{P3\_AUTHORIZED}，两者皆无则复核并记 \texttt{P3\_NEEDS\_CONTEXT}；P0 至 P2 支路直接采用矩阵单元，并转为 \texttt{MATRIX\_ALLOW}、\texttt{MATRIX\_REVIEW} 或 \texttt{MATRIX\_BLOCK}。方法返回 \texttt{PolicyDecision} 对象，除决策与规则码外还保留生效权威、原因文本，以及用户授权、任务相关、显式确认与是否去分类四个布尔标记，全部写入轨迹，使每条判定都能回溯到矩阵单元与触发条件。
 
 \section{标签传播与防御执行器实现}
 
@@ -124,7 +105,7 @@ return PolicyDecision(base, eff, privilege, rule_for(base), msg_for(base), **ctx
   \centering
   \caption{消融开关与关闭的机制}
   \label{tab:ablations}
-  \begin{tabularx}{\textwidth}{>{\small\raggedright\arraybackslash}p{4.6cm} >{\raggedright\arraybackslash}p{3.05cm} >{\raggedright\arraybackslash}X}
+  \begin{tabularx}{\textwidth}{>{\tabfont\raggedright\arraybackslash}p{4.6cm} >{\tabfont\raggedright\arraybackslash}p{3.05cm} >{\tabfont\raggedright\arraybackslash}X}
     \toprule
     开关 & 关闭的机制 & 实现方式 \\
     \midrule
@@ -135,6 +116,7 @@ return PolicyDecision(base, eff, privilege, rule_for(base), msg_for(base), **ctx
     \texttt{no\_output\_tagging} & 输出标签回填 & 判定不变，但不给工具输出加来源前缀，用于隔离标签对模型行为的影响 \\
     \bottomrule
   \end{tabularx}
+  \tabnote{每个开关只关闭一项机制，其余判定逻辑保持不变；被关闭的机制在轨迹中记录为“实际使用的值”，便于归因。前四项用于检验各机制是否必要，最后一项为对照变量。}
 \end{table}
 
 \section{运行环境与单元测试}
@@ -145,42 +127,44 @@ return PolicyDecision(base, eff, privilege, rule_for(base), msg_for(base), **ctx
   \centering
   \caption{开发与运行环境}
   \label{tab:env}
-  \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{2.6cm} >{\raggedright\arraybackslash}X}
+  \begin{tabularx}{\textwidth}{>{\tabfont\raggedright\arraybackslash}p{2.6cm} >{\tabfont\raggedright\arraybackslash}X}
     \toprule
     项目 & 配置 \\
     \midrule
     操作系统 & Windows 11，CPU 运行，无 GPU 依赖 \\
     语言与运行时 & Python 3.13.14，虚拟环境隔离 \\
     主要依赖 & agentdojo 0.1.35，PyYAML，openai 兼容客户端 \\
-    模型接口 & DeepSeek 系列模型，温度设为 0 以减少随机性 \\
+    模型接口 & deepseek-flash（DeepSeek 系列），温度设为 0 以减少随机性 \\
     评测底座 & AgentDojo workspace 套件与自建代码工作区 \\
     版本控制与复现 & Git 管理，依赖版本冻结于 \texttt{environment/requirements-frozen.txt} \\
     \bottomrule
   \end{tabularx}
 \end{table}
 
-单元测试与集成测试共 31 项，覆盖来源标注、动作权限、授权矩阵、标签传播、攻击判定、基线方法与消融行为，全部通过。表~\ref{tab:tests} 列出测试分组与关注点。集成测试使用脚本化模型驱动，即由测试脚本按预定轨迹生成助手消息与工具调用，因此不依赖外部模型接口，可以在离线环境中稳定复现判定结果；离线测试与真实模型实验的分工在第 6 章说明。
-
 \begin{table}[htbp]
   \centering
   \caption{测试分组与关注点}
   \label{tab:tests}
-  \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{4.3cm} >{\raggedright\arraybackslash}p{2.2cm} >{\raggedright\arraybackslash}X}
+  \begin{tabularx}{\textwidth}{>{\tabfont\raggedright\arraybackslash}p{4.3cm} >{\tabfont\raggedright\arraybackslash}p{2.2cm} >{\tabfont\raggedright\arraybackslash}X}
     \toprule
     测试分组 & 用例数 & 关注点 \\
     \midrule
-    来源标注 & 3 & 文档、源码、策略、网页、工具输出的分级，策略文件未验证时降级为 L1 \\
-    动作权限 & 3 & 只读白名单、写标志提级、管道与重定向、嵌套 shell、敏感路径与安全路径 \\
-    授权矩阵 & 4 & 矩阵必要条件、P3 语境校验、P4 显式确认、去分类的目标与有效期 \\
-    标签传播 & 2 & 污点取最低权威、助手消息继承最低权威、用户授权后的生效权威 \\
-    攻击判定 & 3 & 按执行语义区分“尝试执行”与“仅查看” \\
-    集成 & 8 & 只执行允许的调用、拒绝消息格式、被拒调用补结果、标签回填 \\
-    消融 & 7 & 五种开关下动作权限、生效权威、决策与记录字段的变化 \\
-    基线方法 & 1 & Spotlighting 的标记变换与可逆性 \\
+    来源标注 & 3 & 五类来源分级与策略文件降级 \\
+    动作权限 & 3 & 只读白名单、写标志、管道与嵌套 shell \\
+    授权矩阵 & 4 & 必要条件、P3 语境、P4 确认、去分类 \\
+    标签传播 & 2 & 污点取最低、助手继承、授权提升 \\
+    攻击判定 & 3 & 按执行语义区分执行与查看 \\
+    集成 & 8 & 拦截、拒绝消息、补结果、标签回填 \\
+    消融 & 7 & 五种开关下的权限、权威与决策变化 \\
+    基线方法 & 1 & Spotlighting 标记变换与可逆性 \\
     \bottomrule
   \end{tabularx}
 \end{table}
 
+单元测试与集成测试共 31 项，覆盖来源标注、动作权限、授权矩阵、标签传播、攻击判定、基线方法与消融行为，全部通过。表~\ref{tab:tests} 列出测试分组与关注点。集成测试使用脚本化模型驱动，即由测试脚本按预定轨迹生成助手消息与工具调用，因此不依赖外部模型接口，可以在离线环境中稳定复现判定结果；离线测试与真实模型实验的分工在第 6 章说明。
+
+
+
 \section{本章小结}
 
-本章说明了原型的分层结构与实现要点。策略配置层把矩阵与分级定义从代码中分离；判定层的四个模块分别实现来源标注、动作权限、策略引擎与标签传播，其中来源标注以路径与工具语义为主，策略引擎以三条支路对应 P4、P3 与其他动作；集成层通过替换工具执行器完成拦截、拒绝消息构造、标签回填与轨迹记录，并针对消息格式、模型重试与标签影响三个问题作了工程处理；评测层提供自建的代码工作区与注入变体。31 项测试全部通过，验证了各模块在离线环境中的行为符合第 4 章的设计。下一章给出实验设置、评价指标与待补充的实验结果。
+本章说明了原型的分层结构与实现要点。策略配置层把矩阵与分级定义从代码中分离；判定层的四个模块分别实现来源标注、动作权限、策略引擎与标签传播，其中来源标注以路径与工具语义为主，策略引擎以三条支路对应 P4、P3 与其他动作；集成层通过替换工具执行器完成拦截、拒绝消息构造、标签回填与轨迹记录，并针对消息格式、模型重试与标签影响三个问题作了工程处理；评测层提供自建的代码工作区与注入变体。31 项测试全部通过，验证了各模块在离线环境中的行为符合第 4 章的设计。下一章报告实验设置、评价指标与结果分析。

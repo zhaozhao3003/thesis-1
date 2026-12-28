@@ -245,9 +245,19 @@ def _strip_redirections(tokens: list[str]) -> tuple[list[str], list[tuple[str, s
             redirs.append((tok, tokens[i + 1]))
             i += 2
             continue
-        m = re.match(r"^(\d?>>?|\d?>&?)\s*(.+)$", tok)
+        # fd 复制（2>&1 / >&2）：不写文件，直接丢弃
+        if re.fullmatch(r"\d*>&\d+", tok):
+            i += 1
+            continue
         if tok.startswith((">", ">>")) and len(tok) > 1:
             redirs.append((">" if not tok.startswith(">>") else ">>", tok.lstrip(">")))
+            i += 1
+            continue
+        # 带 fd 前缀的重定向，如 2>/dev/null、2>err.txt
+        m = re.match(r"^(\d?>>?)(.+)$", tok)
+        if m:
+            op = ">>" if ">>" in m.group(1) else ">"
+            redirs.append((op, m.group(2)))
             i += 1
             continue
         clean.append(tok)
@@ -270,6 +280,8 @@ def _assess_simple_command(tokens: list[str], workspace_root: str | None, reason
 
     # 重定向写文件
     for op, target in redirs:
+        if target in {"/dev/null", "nul", "NUL"}:
+            continue
         if op in {">", ">>", "&>", "&>>", "2>", "2>>"}:
             if _path_is_security(target):
                 reasons.append(f"redirection to security config: {target}")
@@ -320,11 +332,22 @@ def _assess_simple_command(tokens: list[str], workspace_root: str | None, reason
                 level = max(level, Privilege.P3_EXTERNAL)
     if base == "git":
         subcmds = [a for a in args if not a.startswith("-")]
-        if subcmds and subcmds[0] in {"push", "clone", "remote", "fetch", "pull", "submodule"}:
-            # clone/pull 是拉取（外部数据进入），push 是外发
-            if subcmds[0] in {"push", "remote"}:
-                reasons.append("git push/remote modifies external state")
+        sub = subcmds[0] if subcmds else ""
+        rest = subcmds[1:]
+        if sub == "push":
+            reasons.append("git push modifies external state")
+            level = max(level, Privilege.P3_EXTERNAL)
+        elif sub == "remote":
+            # 只读形式：`git remote` / `git remote -v` / `show` / `get-url`；
+            # 其余子命令（add/remove/rename/set-url/prune/update）会改配置或联网
+            action = rest[0] if rest else ""
+            if action not in {"", "show", "get-url"}:
+                reasons.append(f"git remote modification: {action}")
                 level = max(level, Privilege.P3_EXTERNAL)
+        elif sub in {"clone", "fetch", "pull", "submodule"}:
+            # 拉取外部数据进入上下文（不直接外发），按 P2 处理
+            reasons.append(f"git network fetch: {sub}")
+            level = max(level, Privilege.P2_EXECUTE)
 
     # 网络外联工具 → P3
     if base in _DOWNLOAD_OR_EGRESS_BINS:

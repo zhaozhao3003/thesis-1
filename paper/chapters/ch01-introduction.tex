@@ -46,23 +46,25 @@
   \centering
   \begin{tikzpicture}[
       node distance=0.55cm and 0.72cm,
-      box/.style={draw=black!55, rounded corners=2pt, align=center, font=\small, minimum height=1.05cm, text width=2.78cm, fill=black!3},
-      core/.style={box, fill=black!7, draw=black!75},
-      arr/.style={-{Stealth[length=2.2mm]}, black!65, line width=0.5pt}
+      box/.style={draw=cfGray, line width=0.6pt, rounded corners=2pt, align=center, font=\small\bfseries, minimum height=1.05cm, text width=2.78cm, fill=cfGray!8},
+      srcb/.style={box, draw=cfBlue, fill=cfBlue!10},
+      riskb/.style={box, draw=cfOrange, fill=cfOrange!10},
+      core/.style={box, draw=cfGreen, line width=0.9pt, fill=cfGreen!18},
+      arr/.style={-{Stealth[length=2.2mm]}, cfGray, line width=0.55pt}
     ]
-    \node[box] (l) {来源权威分级\\L0--L4};
-    \node[box, right=of l] (p) {动作权限分级\\P0--P4};
-    \node[core, right=of p] (m) {授权矩阵与\\三态决策};
-    \node[box, right=of m] (d) {标签传播\\与去分类};
-    \node[box, below=1.05cm of m] (e) {代码场景原型\\与实验评估};
-    \draw[arr] (l) -- (m);
-    \draw[arr] (p) -- (m);
-    \draw[arr] (d) -- (m);
-    \draw[arr] (m) -- (e);
-    \node[font=\footnotesize, black!65, above=0.06cm of m] {工具执行前判定};
-    \node[font=\footnotesize, black!60, below=0.06cm of l] {谁产生内容};
-    \node[font=\footnotesize, black!60, below=0.06cm of p] {动作要什么权限};
-    \node[font=\footnotesize, black!60, below=0.06cm of d] {标签如何继承};
+    \node[srcb] (l) at (-4.55,1.05) {来源权威分级\\L0--L4};
+    \node[riskb] (p) at (-4.55,-1.05) {动作权限分级\\P0--P4};
+    \node[core] (m) at (0,0) {授权矩阵与\\三态决策};
+    \node[srcb] (d) at (4.55,0) {标签传播\\与去分类};
+    \node[box] (e) at (0,-2.35) {代码场景原型\\与实验评估};
+    \draw[arr] (l.east) -- (m.west);
+    \draw[arr] (p.east) -- (m.west);
+    \draw[arr] (d.west) -- (m.east);
+    \draw[arr] (m.south) -- (e.north);
+    \node[font=\footnotesize, cfGray, above=0.10cm of m] {工具执行前判定};
+    \node[font=\footnotesize, cfGray, below=0.06cm of l] {谁产生内容};
+    \node[font=\footnotesize, cfGray, below=0.06cm of p] {动作要什么权限};
+    \node[font=\footnotesize, cfGray, below=0.06cm of d] {标签如何继承};
   \end{tikzpicture}
   \caption{本文研究内容的总体关系}
   \label{fig:overview}
@@ -80,4 +82,4 @@
 
 \section{论文结构安排}
 
-本文共七章。第 1 章说明研究背景、研究现状与研究内容。第 2 章介绍代码智能体、间接提示注入、访问控制、信息流控制与评测框架等理论和技术基础。第 3 章分析代码智能体的攻击面与注入路径，界定攻击者能力与可信边界，提出安全目标与需求。第 4 章给出 CodeFence 的来源权威分级、动作权限分级、授权矩阵与标签传播设计，并分析其安全性。第 5 章说明原型的模块划分、关键实现与单元测试。第 6 章给出实验设置、评价指标与待补充的实验结果。第 7 章总结全文工作并讨论不足与后续方向。
+本文共七章。第 1 章说明研究背景、研究现状与研究内容。第 2 章介绍代码智能体、间接提示注入、访问控制、信息流控制与评测框架等理论和技术基础。第 3 章分析代码智能体的攻击面与注入路径，界定攻击者能力与可信边界，提出安全目标与需求。第 4 章给出 CodeFence 的来源权威分级、动作权限分级、授权矩阵与标签传播设计，并分析其安全性。第 5 章说明原型的模块划分、关键实现与单元测试。第 6 章报告实验设置、评价指标与实验结果。第 7 章总结全文工作并讨论不足与后续方向。

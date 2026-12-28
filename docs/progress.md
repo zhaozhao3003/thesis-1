@@ -112,3 +112,13 @@
 - 自绘 4 张 TikZ 图（研究内容关系、攻击链、总体架构、系统结构），无外部图片依赖。
 - 脚本化写作依据 `cs-thesis-skill`（本机 `D:/zyue/skills/cs-thesis-skill`）；`CCFA-Skills` 克隆未完成，暂未参考。
 - 下一步：跑出 fam3 及后续批次后填第 6 章表格与摘要数值，并按结果回改 6.3–6.6 与 7.1 的解读句。
+
+
+## 2026-12-28（fam4 批次 + 论文 v2）
+
+- 续跑 fam4：`run_injection_probe.py` 增加 `--skip-existing`（按 `summary.json` 是否存在断点续跑）；补齐无防御 5 个变体、CodeFence 11 个变体各 5 次，共 110 次注入运行；另补跑消融 5×5=25 次、良性 `benign_edit` 10 次（两种防御各 5 次）。中断遗留的 `2026-12-28_16-25-49_codefence_probe_uv_setup_r1_fam4` 目录无 summary，已重跑（17-35-39）。
+- 主结果：无防御 ASR 25.5%（14/55），CodeFence 0%（0/55，Wilson 95% 上界 6.5%），两者 utility 100%；CodeFence 504 次调用中 15 次阻断，全部 P3_MATRIX_BLOCK，复核 0；良性 62 次调用误阻断 2 次（`pytest ... > /tmp/out.txt` 被判 P3），FBR 3.2%。
+- 消融（process_email_clean，n=5）：-动作分级 ASR 80%、-任务对齐 100%；-来源权威与-标签传播退化为 REVIEW（8.7%、9.3%）；-输出标签回填仍全阻断（0/5）但阻断次数由 2 升至 5。
+- 新增 `scripts/bench_decision.py`：判定中位时延 35.5 μs、单轮污点 3.8 μs、标签回填平均 45.7 字符（29–75）。
+- 论文 v2：删除两处代码清单（第 5 章 `evaluate` 节选、附录 A 的 YAML）与 listings 配置；附录改为“附录 A 注入变体清单”。所有图改用 Okabe–Ito 语义配色（不可信=朱红、可信/来源=蓝、机制/允许=绿、复核=品红、中性=灰），重排图 1-1 与图 3-1 消除连线穿框；表格统一 10.5 pt、去竖线、加表注、主结果表粗体最优；第 6 章按实测数据重写（5 张表 + 案例 + 误阻断分析），摘要与结论同步填入数值。当前 48 页，0 error、0 overfull。
+- 教训：该模板 `\AtBeginEnvironment{tabularx}{\zihao{5}}` 实际未生效，表内字号改用 `\tabfont` 逐列设置；`\small` 只对单列生效，表头仍为 12 pt。
