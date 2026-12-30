@@ -27,6 +27,11 @@ xelatex main.tex        # 稳定页码与目录
 产物 `main.pdf` 不入库（见 `.gitignore`），需要时本地编译。
 最近一次编译：0 error、0 overfull、无字体形状警告。
 
+### 历史版本归档（`versions/`）
+
+每版编译产物按 `CodeFence论文_v{版本}_{日期}_{主要改动}_{页数}页.pdf` 存入 `versions/`，清单与提交对应见 `versions/README.md`。
+新增一版时：编译后执行 `python snapshot_version.py "本次改动说明"`，脚本自动递增版本号、统计页数并落盘。
+
 ### 正文组织
 
 | 文件 | 内容 |
@@ -36,7 +41,7 @@ xelatex main.tex        # 稳定页码与目录
 | `chapters/ch02-related-work.tex` | 代码智能体与工具调用、间接提示注入、访问控制与最小权限、污点与信息流控制、AgentDojo 与 CaMeL，含防御对比表 |
 | `chapters/ch03-requirements.tex` | 攻击面与攻击链、攻击分类与路径、攻击者能力与安全目标 G1–G4、功能/非功能需求 |
 | `chapters/ch04-design.tex` | 总体架构、来源权威 L0–L4、动作权限 P0–P4、5×5 授权矩阵与三态决策、标签传播与去分类、安全性分析（引理/定理/推论）、与 CaMeL 的组合 |
-| `chapters/ch05-implementation.tex` | 系统结构、策略引擎、标签传播与防御执行器、运行环境与单元测试（31 项） |
+| `chapters/ch05-implementation.tex` | 系统结构、策略引擎、标签传播与防御执行器、运行环境与单元测试（38 项） |
 | `chapters/ch06-testing.tex` | 实验环境与参数、代码场景与指标、主结果（方案级 + 逐变体）、消融、案例与误阻断、开销与复核率 —— 已按 fam4 实测数据填写 |
 | `chapters/ch07-conclusion.tex` | 总结、局限与后续工作 |
 | `chapters/appendix.tex` | 附录 A 注入变体清单（原附录的 YAML 策略配置已删除） |
