@@ -19,7 +19,7 @@
   bottom=2.54cm,
   left=3.18cm,
   right=3.18cm,
-  headheight=15pt,
+  headheight=18pt,
   headsep=16pt,
   footskip=20pt
 ]{geometry}
@@ -196,16 +196,19 @@
 \AtBeginEnvironment{tabularx}{\zihao{5}\setstretch{1}}
 \AtBeginEnvironment{longtable}{\zihao{5}\setstretch{1}}
 
+% 页眉：宋体五号居中；页眉线与版心等宽、线宽 0.4pt。
+% 文字与页眉线之间留约 4pt 间隙（抬高 3pt），避免中文与英文字母下沿压到横线。
+\newcommand{\thesishead}[1]{\raisebox{3pt}{\thesissong\zihao{5}\nouppercase{#1}}}
 \pagestyle{fancy}
 \fancyhf{}
-\fancyhead[C]{\thesissong\zihao{5}\nouppercase{\leftmark}}
+\fancyhead[C]{\thesishead{\leftmark}}
 \fancyfoot[C]{\rmfamily\bfseries\zihao{5}\thepage}
 \renewcommand{\headrulewidth}{0.4pt}
 \renewcommand{\footrulewidth}{0pt}
 \renewcommand{\chaptermark}[1]{\markboth{#1}{}}
 \fancypagestyle{plain}{
   \fancyhf{}
-  \fancyhead[C]{\thesissong\zihao{5}\nouppercase{\leftmark}}
+  \fancyhead[C]{\thesishead{\leftmark}}
   \fancyfoot[C]{\rmfamily\bfseries\zihao{5}\thepage}
   \renewcommand{\headrulewidth}{0.4pt}
   \renewcommand{\footrulewidth}{0pt}
